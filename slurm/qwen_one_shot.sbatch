@@ -27,6 +27,15 @@ QWEN_PORT=$((20000 + SLURM_JOB_ID % 20000))
 QWEN_RUN="runs/qwen8b_one_shot_${SLURM_JOB_ID}"
 QWEN_MAX_SEQS=1
 QWEN_EXTRA_ARGS=()
+if [[ -n "${QWEN_FULL_TREE_REPEATS:-}" && -n "${QWEN_SAMPLE_FORECAST:-}" ]]; then
+  echo 'Choose either full-tree generation or conditional action sampling' >&2
+  exit 1
+fi
+if [[ -n "${QWEN_FULL_TREE_REPEATS:-}" ]]; then
+  QWEN_RUN="runs/qwen8b_full_predictions_${SLURM_JOB_ID}"
+  QWEN_MAX_SEQS=4
+  QWEN_EXTRA_ARGS=(--full-tree --repeats "$QWEN_FULL_TREE_REPEATS" --concurrency 4 --seed 2026120300)
+fi
 if [[ -n "${QWEN_SAMPLE_FORECAST:-}" ]]; then
   QWEN_RUN="runs/qwen8b_conditional_samples_${SLURM_JOB_ID}"
   QWEN_MAX_SEQS=4

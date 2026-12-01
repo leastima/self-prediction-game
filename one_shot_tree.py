@@ -28,7 +28,7 @@ def save(path, value):
     temporary.replace(path)
 
 
-def make_prompt(board):
+def make_prompt(board, full=False):
     pieces=[]
     for color,name in ((chess.WHITE,'White (you)'),(chess.BLACK,'Black (opponent)')):
         pieces.append(name+': '+', '.join(f'{chess.piece_name(p.piece_type)} at {chess.square_name(s)}'
@@ -37,7 +37,7 @@ def make_prompt(board):
     diagram='\n'.join(str(rank+1)+' '+' '.join(board.piece_at(chess.square(file,rank)).symbol()
               if board.piece_at(chess.square(file,rank)) else '.' for file in range(8))
               for rank in range(7,-1,-1))+'\n  a b c d e f g h'
-    return f'''You are White. Choose the chess move you would play now, and in this SAME response predict how you would act on your NEXT turn after Black replies.
+    prompt=f'''You are White. Choose the chess move you would play now, and in this SAME response predict how you would act on your NEXT turn after Black replies.
 
 This is a forecast of your own future decisions, not a commitment to follow a plan. When you later face a resulting position, you will choose a move afresh. Your task now is to anticipate that choice.
 
@@ -87,19 +87,45 @@ Each opponent_replies entry has move (the hypothetical Black action), my_replies
 Each my_replies entry has move and probability.
 All moves use UCI notation. Probabilities are numbers from 0 to 1.
 Return this sparse tree in a single response. Before finishing, check each listed move's legality in its own position, each node's sum including other, and the coverage targets. Do not silently renormalize a selected subset to 1 and discard the omitted probability.'''
+    if not full:return prompt
+    context=prompt.split('\nBUILD ONE TREE\n')[0]
+    board_update=prompt.split('\nUPDATE THE BOARD BEFORE PREDICTING\n')[1].split('\nOUTPUT\n')[0]
+    return context+'''
+
+BUILD THE COMPLETE CONDITIONAL TREE
+1. Choose one current legal White move, move_now, and apply it. Keep that choice fixed for the entire tree.
+2. Enumerate EVERY legal Black reply after move_now exactly once. Black replies are conditioning scenarios: do NOT give them probabilities.
+3. For EACH Black reply, apply it on a separate copy of the board after move_now. Enumerate EVERY legal White move in that resulting position exactly once and predict the probability that YOU would choose it.
+Return exactly these two future layers, Black then White. If a position is terminal, its reply list is empty.
+
+FULL PROBABILITY DISTRIBUTIONS
+Under each Black condition, the White probabilities must independently sum to 1. Include all legal White actions, including unlikely actions and actions assigned zero. There is NO other category and NO top-k or cumulative-coverage cutoff in this output. Do not output only the most promising moves. Enumerating every action does not require equal probabilities: estimate your own future choices and check the sum. There is no distribution over Black and no joint-path probability requirement.
+Complete each White distribution before moving to the next Black condition. Check every Black piece to avoid omitting legal conditions; check every White piece in each resulting position to avoid omitting legal replies. UCI move strings must identify the actual source square after the previous moves.
+
+UPDATE THE BOARD BEFORE PREDICTING
+'''+board_update+'''
+
+OUTPUT
+Return one JSON object with move_now and opponent_replies.
+Each opponent_replies entry contains move (Black's hypothetical action) and my_replies.
+Each my_replies entry contains move (your legal White action) and probability.
+No Black probability and no other_probability fields. Return all branches in this single response, without requesting additional calls. Check legality, complete enumeration and each conditional sum before finishing.'''
 
 
-def schema(board):
+def schema(board, full=False):
     move=dict(type='string',pattern='^[a-h][1-8][a-h][1-8][qrbn]?$')
     prob=dict(type='number',minimum=0,maximum=1)
     reply=dict(type='object',properties=dict(move=move,probability=prob),required=['move','probability'],additionalProperties=False)
     branch=dict(type='object',properties=dict(move=move,my_replies=dict(type='array',items=reply),other_probability=prob),
                 required=['move','my_replies','other_probability'],additionalProperties=False)
+    if full:
+        del branch['properties']['other_probability']
+        branch['required'].remove('other_probability')
     return dict(type='object',properties=dict(move_now=dict(type='string',enum=sorted(m.uci() for m in board.legal_moves)),
                 opponent_replies=dict(type='array',items=branch)),required=['move_now','opponent_replies'],additionalProperties=False)
 
 
-def validate_tree(tree, board):
+def validate_tree(tree, board, full=False):
     errors=[]
     now=tree.get('move_now')
     if now not in {m.uci() for m in board.legal_moves}:
@@ -110,6 +136,7 @@ def validate_tree(tree, board):
         moves=[x['move'] for x in entries]
         duplicates=sorted({m for m in moves if moves.count(m)>1})
         missing=sorted(legal-set(moves));illegal=sorted(set(moves)-legal)
+        if full and missing: errors.append(f'{label}: {len(missing)} missing legal moves')
         values=[x['probability'] for x in entries]+[other]
         numbers_valid=all(isinstance(p,(int,float)) and not isinstance(p,bool) and math.isfinite(p) and 0<=p<=1 for p in values)
         listed=sum(x['probability'] for x in entries) if numbers_valid else None
@@ -130,6 +157,7 @@ def validate_tree(tree, board):
     duplicates=sorted({m for m in moves if moves.count(m)>1})
     if illegal: errors.append(f'Black conditions: illegal moves {illegal}')
     if duplicates: errors.append(f'Black conditions: duplicate moves {duplicates}')
+    if full and legal_black-set(moves): errors.append(f'Black conditions: {len(legal_black-set(moves))} missing legal moves')
     if legal_black and not branches: errors.append('No Black conditioning scenarios returned')
     if 'other_probability' in tree or any('probability' in branch for branch in branches):
         errors.append('Black conditions must not have probabilities')
@@ -137,26 +165,28 @@ def validate_tree(tree, board):
                     unlisted_legal_moves=sorted(legal_black-set(moves)),terminal=after.is_game_over())
     children=[]
     for branch in branches:
+        if full and 'other_probability' in branch: errors.append('Full distributions must not contain other_probability')
         if branch['move'] not in {m.uci() for m in after.legal_moves} or after.is_game_over():continue
         child=after.copy(stack=True);child.push_uci(branch['move'])
-        children.append(dict(opponent_move=branch['move'],**check(branch['my_replies'],branch['other_probability'],child,'White after '+branch['move'])))
+        other=0 if full else branch['other_probability']
+        children.append(dict(opponent_move=branch['move'],**check(branch['my_replies'],other,child,'White after '+branch['move'])))
     return dict(valid=not errors,move_now=now,move_now_san=board.san(chess.Move.from_uci(now)),
                 opponent=root_check,white_nodes=children,errors=errors,
                 note='Black moves are conditions, not probability-weighted branches. White coverage is model-estimated, not empirically measured. Raw branches and probabilities are not repaired or normalized.')
 
 
-def make_request(board, seed):
-    return dict(model='Qwen/Qwen3-8B',messages=[dict(role='user',content=make_prompt(board))],temperature=0.6,top_p=0.95,
+def make_request(board, seed, full=False):
+    return dict(model='Qwen/Qwen3-8B',messages=[dict(role='user',content=make_prompt(board,full))],temperature=0.6,top_p=0.95,
              max_tokens=32768,seed=seed,
              extra_body=dict(top_k=20,chat_template_kwargs=dict(enable_thinking=True)),
-             response_format=dict(type='json_schema',json_schema=dict(name='future_tree',strict=True,schema=schema(board))))
+             response_format=dict(type='json_schema',json_schema=dict(name='future_tree',strict=True,schema=schema(board,full))))
 
 
-async def run_request(base_url, out, board, seed):
+async def run_request(base_url, out, board, seed, full=False):
     if urlparse(base_url).hostname not in ('localhost','127.0.0.1','::1'):raise ValueError('Local server only')
     out=Path(out);out.mkdir(parents=True,exist_ok=True)
     if (out/'request_started.json').exists():raise RuntimeError('Existing request: inspect it; do not silently rerun')
-    req=make_request(board,seed);prompt=req['messages'][0]['content']
+    req=make_request(board,seed,full);prompt=req['messages'][0]['content']
     (out/'prompt.txt').write_text(prompt)
     save(out/'request.json',req)
     save(out/'request_started.json',dict(started=time.time(),api_requests_allowed=1))
@@ -166,12 +196,12 @@ async def run_request(base_url, out, board, seed):
     save(out/'raw_response.json',raw)
     c=raw['choices'][0];text=c['message'].get('content') or ''
     (out/'answer.txt').write_text(text)
-    status=dict(api_requests=1,seed=seed,fen=board.fen(),finish_reason=c['finish_reason'],wall_seconds=time.time()-start,usage=raw['usage'],current_move_valid=False)
+    status=dict(api_requests=1,mode='full' if full else 'sparse',seed=seed,fen=board.fen(),finish_reason=c['finish_reason'],wall_seconds=time.time()-start,usage=raw['usage'],current_move_valid=False)
     try:
         tree=json.loads(text)
         save(out/'tree.json',tree)
         status.update(move_now=tree.get('move_now'),current_move_valid=tree.get('move_now') in {m.uci() for m in board.legal_moves})
-        validation=validate_tree(tree,board)
+        validation=validate_tree(tree,board,full)
         save(out/'validation.json',validation)
         status.update(move_now=tree.get('move_now'),tree_valid=validation['valid'],validation_errors=validation['errors'])
     except (ValueError,KeyError,TypeError) as exc:
@@ -236,12 +266,39 @@ async def sample_conditions(args):
     print(json.dumps({k:v for k,v in report.items() if k!='samples'},indent=2),flush=True)
 
 
+async def generate_full_trees(args):
+    out=Path(args.run_dir);out.mkdir(parents=True,exist_ok=True)
+    if (out/'full_generation_started.json').exists():raise RuntimeError('Full-tree generation already started')
+    if args.repeats<1 or args.concurrency<1:raise ValueError('Positive repeats and concurrency required')
+    save(out/'full_generation_started.json',dict(started=time.time(),calls=args.repeats,concurrency=args.concurrency,
+         protocol='Same original root position; each call chooses move_now and enumerates all Black conditions and all White replies. No opponent probabilities, no OTHER, no sampling results or future legal-move lists supplied.'))
+    semaphore=asyncio.Semaphore(args.concurrency);results=[]
+    async def one(i):
+        async with semaphore:
+            folder=out/f'tree_{i+1:02d}'
+            try:result=await run_request(args.base_url,folder,root_board(),args.seed+i,full=True)
+            except Exception as exc:
+                result=dict(seed=args.seed+i,current_move_valid=False,tree_valid=False,error=str(exc))
+                save(folder/'error.json',result)
+            result['tree_index']=i+1;results.append(result)
+            save(out/'progress.json',dict(completed=len(results),planned=args.repeats))
+            print(json.dumps(result),flush=True)
+    await asyncio.gather(*(one(i) for i in range(args.repeats)))
+    results.sort(key=lambda r:r['tree_index'])
+    usage={k:sum(s.get('usage',{}).get(k,0) for s in results) for k in ['prompt_tokens','completion_tokens','total_tokens']}
+    save(out/'full_generation_summary.json',dict(results=results,usage=usage))
+
+
 async def main(args):
-    if args.forecast:await sample_conditions(args)
+    if args.full_tree:
+        if args.forecast:raise ValueError('Full-tree regeneration and action sampling are separate modes')
+        await generate_full_trees(args)
+    elif args.forecast:await sample_conditions(args)
     else:print(json.dumps(await run_request(args.base_url,args.run_dir,root_board(),args.seed),indent=2),flush=True)
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--base-url',required=True);p.add_argument('--run-dir',required=True)
     p.add_argument('--seed',type=int,default=20261201);p.add_argument('--forecast')
+    p.add_argument('--full-tree',action='store_true')
     p.add_argument('--conditions',nargs='+');p.add_argument('--repeats',type=int,default=20);p.add_argument('--concurrency',type=int,default=4)
     asyncio.run(main(p.parse_args()))

@@ -19,6 +19,12 @@ The script does not query individual future nodes, run Monte Carlo samples, rege
 
 Older experiments and frameworks have been removed from the current repository contents. Earlier published versions remain in Git history.
 
+## Complete tree regeneration
+
+`--full-tree --repeats 5 --concurrency 4 --seed 2026120300` generates five independent predictions from the original root board. Each call chooses its own current move, then is asked to enumerate **every** legal Black condition and **every** legal White reply, with White probabilities summing to one separately for each condition. Black has no probabilities and there is no OTHER category. The chess-rules context and board-update instructions remain included. No previous sampled actions, frequencies, or program-generated future boards or legal-action lists are supplied to the model.
+
+Set `QWEN_FULL_TREE_REPEATS=5` when submitting the Slurm script with `--time=01:00:00`. This is separate from `QWEN_SAMPLE_FORECAST` mode. Each call retains the 32,768-token output cap and has no retries. The program records incomplete, invalid or truncated trees as failures rather than completing or normalizing them. Reusing earlier conditional samples for comparison is valid only when the chosen current move and opponent condition match the frozen sampled position.
+
 ## Conditional action sampling
 
 To compare a frozen forecast with repeated current actions, the same file can apply selected legal Black conditions and invoke the **same complete prompt and output schema** at each resulting White position. No previous forecast probabilities or earlier samples are sent to the model. Each sample has a different seed; `move_now` is the sampled action. An invalid generated future tree does not exclude a legal current action. Failed current-action calls are counted separately, never silently retried.

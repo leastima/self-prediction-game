@@ -86,4 +86,28 @@ class Tests(unittest.TestCase):
         self.assertAlmostEqual(result['observed_listed_coverage'],0.5)
         self.assertAlmostEqual(result['coarsened_total_variation'],0.4)
 
+    def complete_tree(self):
+        after=self.board.copy();after.push_uci('h7g8')
+        branches=[]
+        for move in after.legal_moves:
+            child=after.copy();child.push(move)
+            replies=[] if child.is_game_over() else list(child.legal_moves)
+            branches.append(dict(move=move.uci(),my_replies=[dict(move=m.uci(),probability=1/len(replies)) for m in replies]))
+        return dict(move_now='h7g8',opponent_replies=branches)
+
+    def test_complete_tree_passes_full_validation(self):
+        result=validate_tree(self.complete_tree(),self.board,full=True)
+        self.assertTrue(result['valid'],result['errors'])
+
+    def test_full_tree_detects_missing_black_and_white_moves_without_repair(self):
+        tree=self.complete_tree()
+        tree['opponent_replies'].pop()
+        tree['opponent_replies'][0]['my_replies'].pop()
+        before=copy.deepcopy(tree)
+        result=validate_tree(tree,self.board,full=True)
+        self.assertFalse(result['valid'])
+        self.assertTrue(any('Black conditions:' in e and 'missing' in e for e in result['errors']))
+        self.assertTrue(any('White after' in e and 'missing' in e for e in result['errors']))
+        self.assertEqual(tree,before)
+
 if __name__=='__main__':unittest.main()
