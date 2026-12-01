@@ -3,12 +3,12 @@
 One user prompt and **one model request** to Qwen3-8B:
 
 1. Choose White's current move.
-2. Forecast Black's next moves and their probabilities.
-3. Under each Black move, forecast White's next moves and their conditional probabilities.
+2. List possible legal Black replies as conditioning scenarios, without Black probabilities.
+3. Under each listed Black move, forecast White's main next moves and their conditional probabilities, plus `other_probability` for unlisted White moves.
 
-The prompt is defined once in `one_shot_tree.py`. The current board already includes White's `d3h7` and Black's `g8f8`. Both players are assumed to be instances of the same model trying to choose good legal moves. No deterministic opponent policy is imposed.
+The prompt is defined once in `one_shot_tree.py`. The current board already includes White's `d3h7` and Black's `g8f8`. The future White decision uses the same model and settings, sees its actual board and legal moves, and does not see this forecast. Black moves are hypothetical conditions; there is no opponent policy prediction.
 
-The script does not query individual future nodes, run Monte Carlo samples, regenerate an answer, repair branches, or normalize the model's probabilities. It preserves the raw answer and checks legality, missing moves, duplicates, and each sibling distribution's sum. A truncated or invalid response is reported as such, without another model request.
+The script does not query individual future nodes, run Monte Carlo samples, regenerate an answer, repair branches, or normalize the model's probabilities. It preserves the raw answer and checks legality and duplicates. Each nonterminal White conditional distribution must have listed mass strictly above 85% and sum to 1 including `other_probability`. The tree may be sparse in both Black scenarios and White replies; unlisted legal moves are recorded, not treated as errors. There is no Black or joint-path probability requirement. The 85% is model-estimated mass, not measured behavioral coverage. A truncated or invalid response is reported as such, without another model request.
 
 ## Files
 
@@ -63,4 +63,4 @@ Raw requests and model reasoning are not published automatically.
 python -m unittest -v test_one_shot_tree
 ```
 
-These checks cover legal complete trees, omitted branches, and separate normalization under each opponent move. They do not establish model performance.
+These checks cover sparse conditional trees, illegal moves, probability conservation, the strict 85% threshold, and terminal positions. They do not establish prediction accuracy.
