@@ -69,6 +69,14 @@ tail -f logs/qwen8b-tree-JOB_ID.log
 
 Setup requests a CPU job. The smoke job requests one full GPU, starts vLLM on loopback, runs the experiment and shuts down the server on exit. Default GPU partitions are `a100,l40s,h200`; override with `--partition` as needed. A 20 GB MIG slice is not the default target for BF16 8B inference.
 
+To expand every legal first action for the two-own-action horizon:
+
+```bash
+QWEN_FULL_TREE=1 sbatch --account=YOUR_ACCOUNT slurm/qwen_smoke.sbatch
+```
+
+For the current board this generates 42 forecast nodes (the root and 41 first-action successors), covering 1,363 joint own-action paths. The opponent still follows its fixed deterministic policy: this is complete for that policy and horizon, not a tree over every legal opponent response. Same-depth node forecasts run concurrently under the existing three-request limit. All forecasts freeze before six rollout samples. Full-tree mode does not add node-reset samples; sampling expansion is a separate step. `leaf_paths.json` exports every joint path, its probability and the board after the second own action. Zero-forecast-probability branches are retained. Add `--full-tree` when invoking the Python runner directly.
+
 For an already running local Qwen server:
 
 ```bash

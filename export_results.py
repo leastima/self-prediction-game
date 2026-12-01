@@ -10,6 +10,7 @@ def export(source, destination):
     destination.mkdir(parents=True,exist_ok=True)
     names=['summary.json','frozen_trees.json','rollouts.json','conditional.json',
            'metrics.json','conditional_metrics.json','explicit_tree.json']
+    if (source/'leaf_paths.json').exists(): names.append('leaf_paths.json')
     for name in names:
         data=json.loads((source/name).read_text())
         save(destination/name,data)

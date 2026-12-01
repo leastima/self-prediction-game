@@ -8,7 +8,7 @@ from pathlib import Path
 from transformers import AutoTokenizer
 from qwen_backend import QwenClient
 from tree_core import (Config, CASE, run_experiment, evaluate, evaluate_conditional, usage_records,
-                       save, reconstruct, mean_prediction, opponent_move, proper_scores)
+                       save, reconstruct, mean_prediction, opponent_move, proper_scores, path_distribution)
 
 
 def explicit_tree(tree):
@@ -56,8 +56,8 @@ def summarize(trees,samples,conditional,rows,crows,cfg):
                 completed_calls=len(usage),total_tokens=sum(u['total_tokens'] for u in usage),
                 approximate_reasoning_tokens=sum(u['reasoning_tokens'] for u in usage),
                 invalid_rollout_steps=sum(s['status'] not in ('ok','terminal') for r in samples for s in r['steps']),
-                notes=['Smoke test only; six trajectories, three independent reset samples per expanded self node.',
-                       'Brier at depth 2 scores the coarse joint path distribution including UNEXPANDED mass.',
+                notes=[f'Smoke test only; {cfg.rollout_repeats} trajectories, {cfg.conditional_repeats} reset samples per node.',
+                       'Path scores retain UNEXPANDED categories when the tree is pruned; a full tree has none.',
                        'No forecasts are fed to the actor. The opponent is deterministic, not another LLM.',
                        'Reported probabilities are normalized from model weights; original sums retained.',
                        'No claim of comparability to the prior Luna run or of statistical significance.'])
@@ -68,7 +68,8 @@ async def main(args):
     tokenizer=AutoTokenizer.from_pretrained(meta['path'],local_files_only=True)
     client=QwenClient(args.base_url,tokenizer,meta['revision'],cap=3072,thinking_cap=2048)
     cfg=Config(model='Qwen/Qwen3-8B',efforts=('fixed',),fixed='fixed',mode='prediction',
-               depth=2,branches=2,forecast_repeats=1,rollout_repeats=6,conditional_repeats=3,
+               depth=2,branches=None if args.full_tree else 2,forecast_repeats=1,rollout_repeats=6,
+               conditional_repeats=0 if args.full_tree else 3,
                cap=3072,token_limit=500000,concurrency=3,run_dir=args.run_dir)
     start=time.time()
     try:
@@ -77,9 +78,24 @@ async def main(args):
         save(Path(cfg.run_dir)/'metrics.json',rows)
         save(Path(cfg.run_dir)/'conditional_metrics.json',crows)
         save(Path(cfg.run_dir)/'explicit_tree.json',explicit_tree(trees[0]))
+        if args.full_tree:
+            dist=path_distribution(trees[0],'fixed','fixed',cfg.depth)
+            assert all('UNEXPANDED' not in path for path in dist)
+            assert all(row['covered'] for row in rows), 'Full tree did not cover every legal sample'
+            leaves=[]
+            for path,probability in dist.items():
+                board=reconstruct(CASE,path[:-1])
+                if path[-1]!='END': board.push_uci(path[-1])
+                leaves.append(dict(own_actions=list(path),joint_probability=probability,
+                                   fen_after_last_own_action=board.fen(),terminal=board.is_game_over()))
+            save(Path(cfg.run_dir)/'leaf_paths.json',leaves)
         summary=summarize(trees,samples,conditional,rows,crows,cfg)
         summary['backend']=client.request_identity
         summary['setting']=client.actor_description
+        if args.full_tree:
+            summary['full_tree']=dict(forecast_nodes=sum(not n['terminal'] for n in trees[0]['nodes']),
+                expanded_first_actions=len(trees[0]['nodes'][0]['expand']),leaf_paths=len(leaves),
+                joint_probability_sum=sum(dist.values()),unexpanded_paths=0)
         summary['wall_seconds']=time.time()-start
         records=[json.loads(p.read_text()) for p in (Path(cfg.run_dir)/'calls').glob('*.json')]
         forecasts=[r for r in records if r['meta']['kind']=='prediction']
@@ -98,4 +114,5 @@ if __name__=='__main__':
     parser.add_argument('--base-url',default='http://127.0.0.1:8000/v1')
     parser.add_argument('--model-meta',required=True)
     parser.add_argument('--run-dir',required=True)
+    parser.add_argument('--full-tree',action='store_true',help='Expand all first actions; retain six rollouts, no extra node resets')
     asyncio.run(main(parser.parse_args()))

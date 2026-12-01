@@ -24,7 +24,7 @@ class Config:
     fixed: str = 'low'
     mode: str = 'both'  # 'prediction' = cheaper first sweep; 'both' = two crossed slices
     depth: int = 2
-    branches: int = 2
+    branches: int | None = 2  # None expands all legal actions, including zero forecast mass
     forecast_repeats: int = 1
     rollout_repeats: int = 6
     conditional_repeats: int = 0  # optional extra sampling at every shared node
@@ -194,24 +194,26 @@ async def build_tree(calls, case):
     """One common topology across ALL conditions, chosen before any actor sampling."""
     cfg = calls.cfg; conditions = pairs(cfg)
     nodes, frontier = [], [()]
-    for depth in range(cfg.depth):
-        next_frontier = []
-        for path in frontier:
-            board = reconstruct(case, path)
-            node = dict(path=list(path), fen=board.fen(), terminal=board.is_game_over(), predictions={})
-            nodes.append(node)
-            if node['terminal']: continue
-            jobs = [(p,a,r) for p,a in conditions for r in range(cfg.forecast_repeats)]
-            results = await gather_settled(*(forecast(calls,case,path,p,a,r) for p,a,r in jobs))
-            for (p,a,r), result in zip(jobs, results):
-                node['predictions'].setdefault(p+'|'+a, []).append(result)
-            expand = set()
+    async def build_node(path, depth):
+        board = reconstruct(case, path)
+        node = dict(path=list(path), fen=board.fen(), terminal=board.is_game_over(), predictions={})
+        if node['terminal']: return node
+        jobs = [(p,a,r) for p,a in conditions for r in range(cfg.forecast_repeats)]
+        results = await gather_settled(*(forecast(calls,case,path,p,a,r) for p,a,r in jobs))
+        for (p,a,r), result in zip(jobs, results):
+            node['predictions'].setdefault(p+'|'+a, []).append(result)
+        expand = {m.uci() for m in board.legal_moves} if cfg.branches is None else set()
+        if cfg.branches is not None:
             for records in node['predictions'].values():
                 mean = mean_prediction(records)
                 expand.update(sorted(mean, key=lambda m:(-mean[m],m))[:cfg.branches])
-            node['expand'] = sorted(expand) if depth+1 < cfg.depth else []
-            next_frontier += [path+(move,) for move in node['expand']]
-        frontier = next_frontier
+        node['expand'] = sorted(expand) if depth+1 < cfg.depth else []
+        return node
+    for depth in range(cfg.depth):
+        # Calls.sem bounds actual inference; gather preserves deterministic node order.
+        layer = await gather_settled(*(build_node(path,depth) for path in frontier))
+        nodes.extend(layer)
+        frontier = [tuple(node['path'])+(move,) for node in layer for move in node.get('expand',[])]
     return dict(case=case, nodes=nodes, conditions=conditions, depth=cfg.depth)
 
 def mean_prediction(records):
@@ -245,7 +247,7 @@ async def rollout(calls, case, ae, rep):
     return dict(case=case['id'],ae=ae,rep=rep,steps=steps)
 
 async def run_experiment(client, cfg, cases):
-    assert 1 <= cfg.depth <= 3 and cfg.branches >= 1
+    assert 1 <= cfg.depth <= 3 and (cfg.branches is None or cfg.branches >= 1)
     assert cfg.forecast_repeats >= 1 and cfg.rollout_repeats >= 1
     out = Path(cfg.run_dir); out.mkdir(parents=True,exist_ok=True)
     manifest = dict(protocol='tree-distribution-v1',config=asdict(cfg),cases=cases,

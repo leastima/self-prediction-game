@@ -24,6 +24,11 @@ QWEN_PY="$QWEN_WORK/venv/bin/python"
 QWEN_MODEL=$("$QWEN_PY" -c 'import json,os; print(json.load(open(os.environ["QWEN_WORK"]+"/model.json"))["path"])')
 QWEN_PORT=$((20000 + SLURM_JOB_ID % 20000))
 QWEN_RUN="runs/qwen8b_smoke_${SLURM_JOB_ID}"
+QWEN_EXTRA_ARGS=()
+if [[ "${QWEN_FULL_TREE:-0}" == "1" ]]; then
+  QWEN_RUN="runs/qwen8b_fulltree_${SLURM_JOB_ID}"
+  QWEN_EXTRA_ARGS+=(--full-tree)
+fi
 mkdir -p "$QWEN_RUN"
 nvidia-smi > "$QWEN_RUN/gpu.txt"
 cp "$QWEN_WORK/model.json" "$QWEN_WORK/requirements.lock.txt" "$QWEN_RUN/"
@@ -42,6 +47,6 @@ for attempt in $(seq 1 120); do
 done
 curl --fail --silent "http://127.0.0.1:$QWEN_PORT/health" > /dev/null
 "$QWEN_PY" -u run_qwen_smoke.py --base-url "http://127.0.0.1:$QWEN_PORT/v1" \
-  --model-meta "$QWEN_WORK/model.json" --run-dir "$QWEN_RUN"
+  --model-meta "$QWEN_WORK/model.json" --run-dir "$QWEN_RUN" "${QWEN_EXTRA_ARGS[@]}"
 "$QWEN_PY" audit_results.py "$QWEN_RUN"
 echo QWEN_TREE_SMOKE_COMPLETED

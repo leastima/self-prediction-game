@@ -23,9 +23,13 @@ def plot(folder):
             title='Root: next own action'
             source='Independent rollout starts'
         else:
-            records=next(r['records'] for r in conditional if r['path']==node['path'])
+            reset=next((r for r in conditional if r['path']==node['path']),None)
+            depth=len(node['path'])
+            records=(reset['records'] if reset else [r['steps'][depth] for r in rollouts
+                if len(r['steps'])>depth and [s.get('move') for s in r['steps'][:depth]]==node['path']])
+            if not records: continue
             title='After '+ ' → '.join(node['path'])+' + opponent reply'
-            source='Independent node resets'
+            source='Independent node resets' if reset else 'Rollouts reaching this state'
         counts=Counter(r.get('move','INVALID') for r in records)
         p=mean_prediction(node['predictions']['fixed|fixed'])
         top=sorted(set(p)|set(counts),key=lambda k:(-(p.get(k,0)+counts.get(k,0)/len(records)),k))[:4]

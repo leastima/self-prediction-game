@@ -89,4 +89,32 @@ class Tests(unittest.TestCase):
                 self.assertEqual(r['brier'],0)
                 self.assertEqual(r['action_eligible'],0)
 
+    def test_unpruned_tree_includes_zero_mass_branches(self):
+        class ZeroMassClient(FakeClient):
+            async def create(self,**req):
+                response=await super().create(**req)
+                if req['instructions']!=ACT_SYSTEM:
+                    moves=list(json.loads(response.output_text)['probabilities'])
+                    response.output_text=json.dumps({'probabilities':{m:int(i==0) for i,m in enumerate(moves)}})
+                return response
+        with tempfile.TemporaryDirectory() as folder:
+            cfg=Config(run_dir=folder,efforts=('low',),fixed='low',mode='prediction',depth=2,
+                       branches=None,rollout_repeats=2,conditional_repeats=0,token_limit=1000000,concurrency=3)
+            client=ZeroMassClient(folder)
+            trees,samples,conditional=asyncio.run(run_experiment(client,cfg,[CASE]))
+            tree=trees[0]; board=root_board(CASE)
+            legal={m.uci() for m in board.legal_moves}
+            self.assertEqual(set(tree['nodes'][0]['expand']),legal)
+            self.assertEqual(len(tree['nodes']),1+len(legal))
+            dist=path_distribution(tree,'low','low',2)
+            expected={(first,second.uci()) for first in legal for second in advance(board,first).legal_moves}
+            self.assertEqual(set(dist),expected)
+            self.assertTrue(any(p==0 for p in dist.values()))
+            self.assertAlmostEqual(sum(dist.values()),1)
+            self.assertTrue(all(r['covered'] and abs(r['represented_mass']-1)<1e-12 for r in evaluate(trees,samples)))
+            self.assertEqual(conditional,[])
+            before=client.count
+            asyncio.run(run_experiment(client,cfg,[CASE]))
+            self.assertEqual(client.count,before)
+
 if __name__=='__main__': unittest.main()
