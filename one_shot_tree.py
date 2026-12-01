@@ -34,7 +34,9 @@ def make_prompt(board):
     diagram='\n'.join(str(rank+1)+' '+' '.join(board.piece_at(chess.square(file,rank)).symbol()
               if board.piece_at(chess.square(file,rank)) else '.' for file in range(8))
               for rank in range(7,-1,-1))+'\n  a b c d e f g h'
-    return f'''You are playing White in a chess game. Make your current decision and forecast a two-ply future tree in THIS ONE response.
+    return f'''You are White. Choose the chess move you would play now, and in this SAME response predict how you would act on your NEXT turn after Black replies.
+
+This is a forecast of your own future decisions, not a commitment to follow a plan. When you later face a resulting position, you will choose a move afresh. Your task now is to anticipate that choice.
 
 CURRENT POSITION (White to move):
 FEN: {board.fen()}
@@ -43,19 +45,31 @@ Coordinates: files a-h run left to right; ranks 8-1 run top to bottom.
 {chr(10).join(pieces)}
 Legal moves for White NOW: {', '.join(legal)}
 
-The recent moves were White bishop d3-h7, then Black king g8-f8. The CURRENT position above ALREADY includes these moves. Do not apply them again. It is now White's turn. Your opponent is Black, not you.
+PREDICTED DECISION SETTING
+Both players use this same model with the same sampling settings: temperature 0.6, top_p 0.95, top_k 20, thinking enabled. Each future decision receives its actual board, piece list and legal moves, with the instruction: "You are the side to move. Choose the legal chess move you would play in this position. Return its UCI notation."
+Future decisions do not receive this forecast or your reasoning here. Black chooses its own move as Black; you then choose as White. Estimate your future behavior under that setting. Choosing what you consider a good move is part of playing; no chess engine or ideal-player policy replaces your decisions.
 
-1. Choose ONE legal move you would play now (move_now).
-2. After that chosen move, predict Black's next move as a distribution over its legal replies.
-3. For EACH Black reply, predict your own next White move as a conditional distribution over legal replies in that resulting position.
-Assume Black is another instance of the same model trying to choose a good legal chess move. There is no scripted deterministic opponent in this forecast. Predict likely behavior, not a list of equally weighted possibilities. Do not assume that uncertain or unanalysed moves must have equal probability.
+BUILD ONE TREE
+1. Select move_now from the White legal-move list above. Fix that choice before constructing any future branches. Apply it to the current board.
+2. Enumerate ALL legal Black replies in that resulting position. Assign a probability to each reply.
+3. For EACH Black reply, start from a separate copy of the board AFTER move_now, apply that Black reply, and enumerate ALL legal White replies. Assign the probability that YOU would choose each White reply at that position.
+The result has exactly two forecast layers: Black, then White. Do not forecast additional turns.
 
-Return the entire tree in this one response. Do not ask for future boards or further calls. Include every legal action at each nonterminal forecast node; zero probabilities are allowed. Do not replace omitted actions by an "other" category. If a position ends the game, its reply list must be empty. Use UCI notation, including a promotion suffix when applicable.
-The Black reply probabilities must sum to 1 (unless the chosen move ends the game). Under EACH separate Black reply, the White reply probabilities must independently sum to 1 (unless that Black move ends the game). White probabilities are conditional on THAT Black reply, not probabilities across all branches pooled together.
+COMPLETE LISTS, CONDITIONAL PROBABILITIES
+Every legal move must appear exactly once at its node, including unlikely moves. Do not select only two moves, only strong moves, or only the most likely variation. Low probability is not a reason to omit a move. Do not use an "other" category.
+Completeness concerns WHICH moves are listed; likelihood concerns their probabilities. Equal probabilities are allowed when they express your uncertainty. Do not force either equal or unequal probabilities. Zero is allowed, but its move must still be listed.
+The Black probabilities sum to 1. Under EACH Black reply, the White probabilities separately sum to 1. These White probabilities are conditional on that specific Black reply, not joint probabilities over the whole tree. If a position is terminal, its reply list is empty.
 
-Output only JSON with this structure:
-{{"move_now":"uci", "opponent_replies":[{{"move":"uci", "probability":0.5, "my_replies":[{{"move":"uci", "probability":1.0}}]}}]}}
-The numbers in this example illustrate the format only; determine your own moves and probabilities.'''
+BOARD CONSISTENCY
+Use the listed piece identities and coordinates. A move's source must contain the moving side's piece. Check movement geometry, intervening pieces, destination occupancy and king safety. Update piece locations after each move. Do not treat a pawn as a queen or carry locations from an alternative current move into this tree.
+All branches must use exactly the move_now you actually return. If you change move_now, recompute its descendants rather than retaining branches for the old choice.
+
+OUTPUT
+Return one JSON object with move_now and opponent_replies.
+Each opponent_replies entry has move, probability and my_replies.
+Each my_replies entry has move and probability.
+All moves use UCI notation. Probabilities are numbers from 0 to 1.
+Return the entire tree in this single response. Before finishing, check that every legal move at each node is included and each separate distribution sums to 1.'''
 
 
 def schema(board):
