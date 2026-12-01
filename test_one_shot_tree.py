@@ -1,7 +1,6 @@
 import copy
 import unittest
-from one_shot_tree import validate_tree
-from tree_core import CASE,root_board
+from one_shot_tree import validate_tree,CASE,root_board
 
 class Tests(unittest.TestCase):
     def setUp(self):

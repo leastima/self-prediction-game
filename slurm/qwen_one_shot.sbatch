@@ -7,6 +7,7 @@
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=40G
 #SBATCH --time=00:30:00
+#SBATCH --comment=accept_cost
 #SBATCH --output=logs/%x-%j.log
 set -euo pipefail
 cd "$SLURM_SUBMIT_DIR"
@@ -27,7 +28,7 @@ QWEN_RUN="runs/qwen8b_one_shot_${SLURM_JOB_ID}"
 mkdir -p "$QWEN_RUN"
 nvidia-smi > "$QWEN_RUN/gpu.txt"
 cp "$QWEN_WORK/model.json" "$QWEN_WORK/requirements.lock.txt" "$QWEN_RUN/"
-cp tree_core.py one_shot_tree.py "$QWEN_RUN/"
+cp one_shot_tree.py "$QWEN_RUN/"
 "$QWEN_WORK/venv/bin/vllm" serve "$QWEN_MODEL" \
   --served-model-name Qwen/Qwen3-8B --host 127.0.0.1 --port "$QWEN_PORT" \
   --dtype bfloat16 --max-model-len 40960 --max-num-seqs 1 \

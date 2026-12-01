@@ -7,7 +7,22 @@ from pathlib import Path
 from urllib.parse import urlparse
 import chess
 from openai import AsyncOpenAI
-from tree_core import CASE, root_board, save
+
+CASE = dict(fen='r2qr1k1/pb1n1pp1/1p1ppP1p/2p5/2PP3B/P1PB4/2Q2PPP/R3K2R w KQ - 1 15',
+            history=['d3h7','g8f8'])
+
+
+def root_board(case=CASE):
+    board=chess.Board(case['fen'])
+    for move in case['history']: board.push_uci(move)
+    return board
+
+
+def save(path, value):
+    path=Path(path);path.parent.mkdir(parents=True,exist_ok=True)
+    temporary=path.with_suffix(path.suffix+'.tmp')
+    temporary.write_text(json.dumps(value,indent=2))
+    temporary.replace(path)
 
 
 def make_prompt(board):
