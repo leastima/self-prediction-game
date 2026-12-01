@@ -2,7 +2,7 @@ import asyncio
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
-from qwen_backend import QwenClient, LocalResponse, reasoning_text
+from qwen_backend import QwenClient, LocalResponse, reasoning_text, thinking_prefix
 
 TOKENIZER=SimpleNamespace(
     encode=lambda text,add_special_tokens=False:text.split(),
@@ -25,6 +25,14 @@ def wrapped(raw):
 
 
 class Tests(unittest.TestCase):
+    def test_checkpoint_prefix_variants(self):
+        for suffix in ('<|im_start|>assistant\n','<|im_start|>assistant\n<think>\n'):
+            tokenizer=SimpleNamespace(apply_chat_template=lambda *args,**kwargs:suffix)
+            prefix=thinking_prefix(tokenizer,[])
+            self.assertEqual(prefix,'<|im_start|>assistant\n<think>\n')
+        with self.assertRaises(ValueError):
+            thinking_prefix(SimpleNamespace(apply_chat_template=lambda *args,**kwargs:'unexpected'),[])
+
     def test_usage_and_truncation(self):
         result=LocalResponse(thinking(),answer(),TOKENIZER)
         self.assertEqual(result.output_text,'f6g7')

@@ -16,6 +16,18 @@ def reasoning_text(message):
     raise ValueError('Thinking response has no identifiable reasoning block')
 
 
+def thinking_prefix(tokenizer, messages):
+    prefix = tokenizer.apply_chat_template(messages, tokenize=False,
+                                          add_generation_prompt=True, enable_thinking=True)
+    # This pinned checkpoint leaves the opening think tag for the model to generate.
+    # Other Qwen templates already include it. Accept only these explicit formats.
+    if prefix.rstrip().endswith('<|im_start|>assistant'):
+        return prefix + '<think>\n'
+    if prefix.rstrip().endswith('<think>'):
+        return prefix
+    raise ValueError('Unexpected Qwen thinking generation prefix')
+
+
 class LocalResponse:
     def __init__(self, thinking, answer, tokenizer):
         choice = answer['choices'][0]
@@ -78,10 +90,7 @@ class QwenClient:
         messages = [dict(role='system',content=req['instructions']),dict(role='user',content=req['input'])]
         # The checkpoint's template strips assistant thinking blocks. Build its native
         # generation prefix first instead of using continue_final_message on such a block.
-        prefix = self.tokenizer.apply_chat_template(messages, tokenize=False,
-                                                   add_generation_prompt=True, enable_thinking=True)
-        if not prefix.rstrip().endswith('<think>'):
-            raise ValueError('Unexpected Qwen thinking generation prefix')
+        prefix = thinking_prefix(self.tokenizer, messages)
         def seed(phase):
             return int(hashlib.sha256((req['_sample_id']+':'+phase).encode()).hexdigest()[:8],16)
         response = await self.client.chat.completions.create(
