@@ -91,6 +91,13 @@ Six trajectories and three reset samples per node only establish that the pipeli
 
 Raw experiment data, model weights, environments and secrets are excluded from Git by default.
 
+To plot saved results without any additional inference:
+
+```bash
+pip install matplotlib numpy
+python plot_smoke.py runs/qwen8b_smoke_JOB_ID
+```
+
 ## References
 
 - [Qwen3-8B model card](https://huggingface.co/Qwen/Qwen3-8B)

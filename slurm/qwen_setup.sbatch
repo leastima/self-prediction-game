@@ -16,12 +16,20 @@ mkdir -p "$QWEN_WORK"
 if [[ ! -x "$QWEN_WORK/venv/bin/python" ]]; then python -m venv "$QWEN_WORK/venv"; fi
 "$QWEN_WORK/venv/bin/python" -m pip install --disable-pip-version-check -r requirements-server.txt
 "$QWEN_WORK/venv/bin/python" - <<'PY'
-import json, os
+import json, os, time
 from pathlib import Path
 from huggingface_hub import HfApi, snapshot_download
 info = HfApi().model_info('Qwen/Qwen3-8B')
-path = snapshot_download('Qwen/Qwen3-8B', revision=info.sha,
-    allow_patterns=['*.json', '*.safetensors', '*.txt', '*.jinja', '*.model', 'README.md'], max_workers=4)
+for attempt in range(4):
+    try:
+        path = snapshot_download('Qwen/Qwen3-8B', revision=info.sha,
+            allow_patterns=['*.json', '*.safetensors', '*.txt', '*.jinja', '*.model'], max_workers=1)
+        break
+    except Exception:
+        if attempt == 3: raise
+        delay = 30 * 2**attempt
+        print(f'Download interrupted; retrying cached download after {delay}s', flush=True)
+        time.sleep(delay)
 root = Path(os.environ['QWEN_WORK'])
 (root/'model.json').write_text(json.dumps(dict(repo='Qwen/Qwen3-8B', revision=info.sha, path=path), indent=2))
 print('MODEL_READY', path)
