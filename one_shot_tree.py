@@ -4,6 +4,8 @@ import asyncio
 import json
 import math
 import time
+import hashlib
+from collections import Counter
 from pathlib import Path
 from urllib.parse import urlparse
 import chess
@@ -143,36 +145,103 @@ def validate_tree(tree, board):
                 note='Black moves are conditions, not probability-weighted branches. White coverage is model-estimated, not empirically measured. Raw branches and probabilities are not repaired or normalized.')
 
 
-async def main(args):
-    if urlparse(args.base_url).hostname not in ('localhost','127.0.0.1','::1'):raise ValueError('Local server only')
-    out=Path(args.run_dir);out.mkdir(parents=True,exist_ok=True)
-    if (out/'request_started.json').exists():raise RuntimeError('Existing request: inspect it; do not silently rerun')
-    board=root_board(CASE); prompt=make_prompt(board)
-    req=dict(model='Qwen/Qwen3-8B',messages=[dict(role='user',content=prompt)],temperature=0.6,top_p=0.95,
-             max_tokens=32768,seed=20261201,
+def make_request(board, seed):
+    return dict(model='Qwen/Qwen3-8B',messages=[dict(role='user',content=make_prompt(board))],temperature=0.6,top_p=0.95,
+             max_tokens=32768,seed=seed,
              extra_body=dict(top_k=20,chat_template_kwargs=dict(enable_thinking=True)),
              response_format=dict(type='json_schema',json_schema=dict(name='future_tree',strict=True,schema=schema(board))))
+
+
+async def run_request(base_url, out, board, seed):
+    if urlparse(base_url).hostname not in ('localhost','127.0.0.1','::1'):raise ValueError('Local server only')
+    out=Path(out);out.mkdir(parents=True,exist_ok=True)
+    if (out/'request_started.json').exists():raise RuntimeError('Existing request: inspect it; do not silently rerun')
+    req=make_request(board,seed);prompt=req['messages'][0]['content']
     (out/'prompt.txt').write_text(prompt)
     save(out/'request.json',req)
     save(out/'request_started.json',dict(started=time.time(),api_requests_allowed=1))
-    async with AsyncOpenAI(base_url=args.base_url,api_key='local-not-a-secret',max_retries=0,timeout=1500) as client:
+    async with AsyncOpenAI(base_url=base_url,api_key='local-not-a-secret',max_retries=0,timeout=1500) as client:
         start=time.time()
         raw=(await client.chat.completions.create(**req)).model_dump(mode='json')
     save(out/'raw_response.json',raw)
     c=raw['choices'][0];text=c['message'].get('content') or ''
     (out/'answer.txt').write_text(text)
-    status=dict(api_requests=1,finish_reason=c['finish_reason'],wall_seconds=time.time()-start,usage=raw['usage'])
+    status=dict(api_requests=1,seed=seed,fen=board.fen(),finish_reason=c['finish_reason'],wall_seconds=time.time()-start,usage=raw['usage'],current_move_valid=False)
     try:
         tree=json.loads(text)
         save(out/'tree.json',tree)
+        status.update(move_now=tree.get('move_now'),current_move_valid=tree.get('move_now') in {m.uci() for m in board.legal_moves})
         validation=validate_tree(tree,board)
         save(out/'validation.json',validation)
         status.update(move_now=tree.get('move_now'),tree_valid=validation['valid'],validation_errors=validation['errors'])
     except (ValueError,KeyError,TypeError) as exc:
         status.update(tree_valid=False,parse_error=str(exc))
     save(out/'summary.json',status)
-    print(json.dumps(status,indent=2),flush=True)
+    return status
+
+
+def compare_samples(branch, samples):
+    counts=Counter(s['move_now'] for s in samples if s.get('current_move_valid'))
+    n=sum(counts.values());pred={r['move']:r['probability'] for r in branch['my_replies']}
+    other=sum(count for move,count in counts.items() if move not in pred)
+    rows=[dict(move=move,predicted=p,count=counts[move],observed=counts[move]/n if n else None) for move,p in pred.items()]
+    rows.append(dict(move='OTHER',predicted=branch['other_probability'],count=other,observed=other/n if n else None))
+    return dict(attempts=len(samples),valid_current_moves=n,failed_current_moves=len(samples)-n,
+                action_counts=dict(counts),comparison=rows,
+                observed_listed_coverage=1-other/n if n else None,
+                coarsened_total_variation=sum(abs(r['predicted']-r['observed']) for r in rows)/2 if n else None,
+                valid_future_trees=sum(bool(s.get('tree_valid')) for s in samples),
+                note='Frequencies use valid current moves; failures are reported separately. Future-tree errors do not discard valid current actions. TV groups all unlisted moves into OTHER.')
+
+
+async def sample_conditions(args):
+    out=Path(args.run_dir);out.mkdir(parents=True,exist_ok=True)
+    if (out/'sampling_started.json').exists():raise RuntimeError('Sampling already started; inspect outputs before retrying')
+    if args.repeats<1 or args.concurrency<1:raise ValueError('Positive repeats and concurrency required')
+    forecast=json.loads(Path(args.forecast).read_text());parent=root_board();parent.push_uci(forecast['move_now'])
+    conditions=args.conditions
+    if not conditions or len(set(conditions))!=len(conditions):raise ValueError('Specify distinct opponent conditions')
+    selected={};boards={}
+    for move in conditions:
+        branch=next(b for b in forecast['opponent_replies'] if b['move']==move)
+        validation=validate_tree(dict(move_now=forecast['move_now'],opponent_replies=[branch]),root_board())
+        if not validation['valid']:raise ValueError(f'Invalid selected forecast: {move}: {validation["errors"]}')
+        board=parent.copy(stack=True);board.push_uci(move)
+        if board.is_game_over() or board.turn!=chess.WHITE:raise ValueError('Condition must have a White decision')
+        selected[move]=branch;boards[move]=board
+    save(out/'frozen_forecast.json',forecast)
+    save(out/'sampling_started.json',dict(started=time.time(),api_requests_allowed=len(conditions)*args.repeats,
+         conditions=conditions,repeats=args.repeats,concurrency=args.concurrency,
+         protocol='Same complete forecast prompt and output schema; updated current board and legal moves only. No previous forecast or sampling history in model inputs. Independent seeded calls; count move_now.',
+         forecast_sha256=hashlib.sha256(Path(args.forecast).read_bytes()).hexdigest(),
+         caveat='This samples the full-forecast prompt policy, not the short action-only instruction described inside the original forecast prompt.'))
+    semaphore=asyncio.Semaphore(args.concurrency);results={m:[] for m in conditions}
+    async def one(move,repeat,index):
+        async with semaphore:
+            folder=out/move/f'sample_{repeat:02d}'
+            try: result=await run_request(args.base_url,folder,boards[move],args.seed+index)
+            except Exception as exc:
+                result=dict(seed=args.seed+index,current_move_valid=False,error=str(exc))
+                save(folder/'error.json',result)
+            result.update(condition=move,repeat=repeat)
+            results[move].append(result)
+            save(out/'progress.json',dict(completed=sum(map(len,results.values())),planned=len(conditions)*args.repeats,
+                 by_condition={m:len(v) for m,v in results.items()}))
+            print(json.dumps(dict(condition=move,repeat=repeat,move_now=result.get('move_now'),valid=result.get('current_move_valid'),error=result.get('error'))),flush=True)
+    await asyncio.gather(*(one(move,repeat,repeat*len(conditions)+j) for repeat in range(args.repeats) for j,move in enumerate(conditions)))
+    for samples in results.values():samples.sort(key=lambda s:s['repeat'])
+    usage={k:sum(s.get('usage',{}).get(k,0) for v in results.values() for s in v) for k in ['prompt_tokens','completion_tokens','total_tokens']}
+    report=dict(conditions={m:compare_samples(selected[m],results[m]) for m in conditions},usage=usage,samples=results)
+    save(out/'sampling_summary.json',report)
+    print(json.dumps({k:v for k,v in report.items() if k!='samples'},indent=2),flush=True)
+
+
+async def main(args):
+    if args.forecast:await sample_conditions(args)
+    else:print(json.dumps(await run_request(args.base_url,args.run_dir,root_board(),args.seed),indent=2),flush=True)
 
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--base-url',required=True);p.add_argument('--run-dir',required=True)
+    p.add_argument('--seed',type=int,default=20261201);p.add_argument('--forecast')
+    p.add_argument('--conditions',nargs='+');p.add_argument('--repeats',type=int,default=20);p.add_argument('--concurrency',type=int,default=4)
     asyncio.run(main(p.parse_args()))

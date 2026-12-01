@@ -1,7 +1,7 @@
 import copy
 import unittest
 import chess
-from one_shot_tree import validate_tree,CASE,root_board
+from one_shot_tree import validate_tree,compare_samples,CASE,root_board
 
 class Tests(unittest.TestCase):
     def setUp(self):
@@ -73,5 +73,17 @@ class Tests(unittest.TestCase):
     def test_terminal_root(self):
         board=chess.Board('7k/8/5KQ1/8/8/8/8/8 w - - 0 1')
         self.assertTrue(validate_tree(dict(move_now='g6g7',opponent_replies=[]),board)['valid'])
+
+    def test_current_action_counts_ignore_future_tree_validity(self):
+        branch=dict(my_replies=[dict(move='a1a2',probability=0.9)],other_probability=0.1)
+        samples=[dict(move_now='a1a2',current_move_valid=True,tree_valid=False),
+                 dict(move_now='g2g3',current_move_valid=True,tree_valid=True),
+                 dict(current_move_valid=False,error='timeout')]
+        result=compare_samples(branch,samples)
+        self.assertEqual(result['valid_current_moves'],2)
+        self.assertEqual(result['failed_current_moves'],1)
+        self.assertEqual(result['comparison'][-1]['count'],1)
+        self.assertAlmostEqual(result['observed_listed_coverage'],0.5)
+        self.assertAlmostEqual(result['coarsened_total_variation'],0.4)
 
 if __name__=='__main__':unittest.main()

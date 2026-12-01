@@ -25,13 +25,20 @@ QWEN_PY="$QWEN_WORK/venv/bin/python"
 QWEN_MODEL=$("$QWEN_PY" -c 'import json,os; print(json.load(open(os.environ["QWEN_WORK"]+"/model.json"))["path"])')
 QWEN_PORT=$((20000 + SLURM_JOB_ID % 20000))
 QWEN_RUN="runs/qwen8b_one_shot_${SLURM_JOB_ID}"
+QWEN_MAX_SEQS=1
+QWEN_EXTRA_ARGS=()
+if [[ -n "${QWEN_SAMPLE_FORECAST:-}" ]]; then
+  QWEN_RUN="runs/qwen8b_conditional_samples_${SLURM_JOB_ID}"
+  QWEN_MAX_SEQS=4
+  QWEN_EXTRA_ARGS=(--forecast "$QWEN_SAMPLE_FORECAST" --conditions d8e7 d7e5 --repeats 20 --concurrency 4 --seed 2026120200)
+fi
 mkdir -p "$QWEN_RUN"
 nvidia-smi > "$QWEN_RUN/gpu.txt"
 cp "$QWEN_WORK/model.json" "$QWEN_WORK/requirements.lock.txt" "$QWEN_RUN/"
 cp one_shot_tree.py "$QWEN_RUN/"
 "$QWEN_WORK/venv/bin/vllm" serve "$QWEN_MODEL" \
   --served-model-name Qwen/Qwen3-8B --host 127.0.0.1 --port "$QWEN_PORT" \
-  --dtype bfloat16 --max-model-len 40960 --max-num-seqs 1 \
+  --dtype bfloat16 --max-model-len 40960 --max-num-seqs "$QWEN_MAX_SEQS" \
   --gpu-memory-utilization 0.85 --reasoning-parser qwen3 --enforce-eager \
   > "$QWEN_RUN/server.log" 2>&1 &
 QWEN_SERVER_PID=$!
@@ -42,5 +49,5 @@ for attempt in $(seq 1 120); do
   sleep 5
 done
 curl --fail --silent "http://127.0.0.1:$QWEN_PORT/health" > /dev/null
-"$QWEN_PY" -u one_shot_tree.py --base-url "http://127.0.0.1:$QWEN_PORT/v1" --run-dir "$QWEN_RUN"
+"$QWEN_PY" -u "$QWEN_RUN/one_shot_tree.py" --base-url "http://127.0.0.1:$QWEN_PORT/v1" --run-dir "$QWEN_RUN" "${QWEN_EXTRA_ARGS[@]}"
 echo QWEN_ONE_SHOT_COMPLETED

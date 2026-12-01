@@ -19,6 +19,18 @@ The script does not query individual future nodes, run Monte Carlo samples, rege
 
 Older experiments and frameworks have been removed from the current repository contents. Earlier published versions remain in Git history.
 
+## Conditional action sampling
+
+To compare a frozen forecast with repeated current actions, the same file can apply selected legal Black conditions and invoke the **same complete prompt and output schema** at each resulting White position. No previous forecast probabilities or earlier samples are sent to the model. Each sample has a different seed; `move_now` is the sampled action. An invalid generated future tree does not exclude a legal current action. Failed current-action calls are counted separately, never silently retried.
+
+```bash
+python one_shot_tree.py --base-url http://127.0.0.1:8000/v1 --run-dir runs/samples --forecast /path/to/frozen/tree.json --conditions d8e7 d7e5 --repeats 20 --concurrency 4 --seed 2026120200
+```
+
+For the existing Skipjack case, set `QWEN_SAMPLE_FORECAST` to the frozen `tree.json` and submit the Slurm script with `--time=02:00:00`. It runs 20 calls per condition, four concurrently on one GPU. Omitting this variable preserves single-request mode.
+
+`sampling_summary.json` contains action counts, comparisons with the frozen predicted probabilities, observed mass in the listed set, and total variation after aggregating unlisted moves into OTHER. With 20 valid calls per condition, frequencies change in increments of five percentage points. This experiment samples the full-forecast prompt policy as requested, rather than the short action-only instruction described within the original forecast; interpret comparisons with that protocol difference in mind.
+
 ## Run against a local vLLM server
 
 ```bash
