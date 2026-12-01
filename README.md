@@ -27,7 +27,7 @@ The forecast is assembled through separate model calls at hypothetical states. T
 - Fixed two-phase decoding: at most 2,048 thinking tokens, then an explicit `</think>` handoff and a reserved final-answer allowance (1,024 for forecast JSON; 128 for an action). Both API phases and their full token usage are logged. A thinking-phase length stop is expected; a final-answer length stop remains a failure.
 - Unique reproducible seeds derived from each independent sample ID and decoding phase.
 - Forecast final output uses a JSON schema containing all legal moves. The prompt explicitly requests relative likelihood weights in [0,1]; the program normalizes them and retains the original sum. Missing keys, nonfinite values and all-zero weights fail validation. These are model forecasts, not token log-probabilities.
-- Actor final output remains unconstrained text, validated as one legal UCI move. Invalid or truncated actions remain failures; they are not repaired or resampled silently.
+- Actor final output is constrained to one of the current legal UCI moves and then validated. This is part of the actor policy, explicitly described to the forecaster. Legal-output rate is therefore an interface check, not a measure of chess skill. Any remaining invalid or truncated actions stay failures; they are not repaired or resampled silently.
 
 The first archived run used a single 8,192-token allowance; the current protocol changes that decoding policy and is an engineering verification, not a controlled accuracy improvement claim.
 

@@ -62,17 +62,18 @@ class QwenClient:
         self.responses = self
         self.thinking_cap = thinking_cap
         self.request_identity = dict(provider='local-vllm', model='Qwen/Qwen3-8B', revision=revision,
-            protocol='bounded-thinking-reserved-answer-v2', enable_thinking=True,
+            protocol='bounded-thinking-legal-action-v3', enable_thinking=True,
             temperature=0.6, top_p=0.95, top_k=20, max_tokens=cap,
             thinking_cap=thinking_cap, forecast_answer_cap=cap-thinking_cap,
             action_answer_cap=min(128,cap-thinking_cap), vllm_version='0.11.2',
             forecast_format='full_legal_action_relative_weights_json_schema',
-            action_format='unconstrained final text', seed_policy='sha256 of sample ID and phase')
+            action_format='constrained choice from legal UCI moves', seed_policy='sha256 of sample ID and phase')
         self.actor_description = (
             f'thinking enabled with at most {thinking_cap} generated tokens, followed by an explicit '
-            f'</think> handoff and a separate unconstrained UCI answer allowance of '
+            f'</think> handoff and a separate UCI answer allowance of '
             f'{self.request_identity["action_answer_cap"]} tokens; temperature=0.6, top_p=0.95, '
-            'top_k=20 in both phases, independent sampling')
+            'top_k=20 in both phases, independent sampling; final decoding is constrained '
+            'to exactly one of the listed legal UCI moves')
         self.forecast_output_instruction = (
             'Output JSON {"probabilities": {"uci_move": weight, ...}}. Include EVERY listed legal move. '
             'Give relative likelihood weights between 0 and 1, with at least one positive weight. '
@@ -107,13 +108,15 @@ class QwenClient:
         prompt = prefix + thought + '\n</think>\n\n'
         extra = dict(top_k=20)
         forecast = req['instructions'].startswith('Forecast your own')
+        board=chess.Board(req['input'].split('FEN: ')[1].split('\n')[0])
+        legal=sorted(m.uci() for m in board.legal_moves)
         if forecast:
-            board=chess.Board(req['input'].split('FEN: ')[1].split('\n')[0])
-            legal=sorted(m.uci() for m in board.legal_moves)
             schema=dict(type='object',properties=dict(probabilities=dict(type='object',
                 properties={m:dict(type='number',minimum=0,maximum=1) for m in legal},
                 required=legal,additionalProperties=False)),required=['probabilities'],additionalProperties=False)
             extra['structured_outputs'] = dict(json=schema)
+        else:
+            extra['structured_outputs'] = dict(choice=legal)
         answer = await self.client.completions.create(
             model=req['model'], prompt=prompt, temperature=0.6, top_p=0.95,
             max_tokens=self.request_identity['forecast_answer_cap' if forecast else 'action_answer_cap'],

@@ -74,7 +74,8 @@ class Tests(unittest.TestCase):
             req['instructions']='Choose the best legal move.'
             await c.create(**req)
             self.assertEqual(final.call_args.kwargs['max_tokens'],128)
-            self.assertNotIn('structured_outputs',final.call_args.kwargs['extra_body'])
+            self.assertEqual(final.call_args.kwargs['extra_body']['structured_outputs'],
+                             {'choice':['e1d1','e1f1']})
             self.assertGreater(c.token_reservation(req),4354)
             phases={}
             final.side_effect=RuntimeError('server disconnected')
