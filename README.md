@@ -4,6 +4,8 @@ Predict a model's future chess-action distributions, then compare them with inde
 
 ## Completed smoke test
 
+The [engineering verification](results/qwen8b_fixed_20261201/README.md) completed all 21 actor decisions and all six two-action trajectories in a 9m47s GPU job, using 125,418 tokens. It adds bounded thinking, a reserved final answer and constrained legal-action decoding. Probability forecasts remain weak; legality is an interface guarantee, not model skill.
+
 The [2026-12-01 Qwen3-8B run](results/qwen8b_smoke_20261201/README.md) completed on one L40S GPU in 28m37s, with 21 calls and 156,327 tokens. The workflow ran end to end, but only 2/6 trajectories completed both own actions; 9/18 action calls were truncated. The report includes these failures, probability-normalization issues and tree-coverage limits.
 
 ## Protocol

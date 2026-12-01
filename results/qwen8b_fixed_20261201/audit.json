@@ -1,0 +1,125 @@
+{
+  "rollout_step_statuses": {
+    "ok": 12
+  },
+  "conditional_statuses": {
+    "ok": 9
+  },
+  "complete_legal_trajectories": 6,
+  "forecast_normalization_and_ties": [
+    {
+      "case": "t2Zw8",
+      "path": [],
+      "condition": "fixed|fixed",
+      "original_sums": [
+        1.9600000000000013
+      ],
+      "maximum_probability": 0.025510204081632636,
+      "tied_top_moves": [
+        "a1a2",
+        "a1b1",
+        "a1c1",
+        "a1d1",
+        "c2a2",
+        "c2a4",
+        "c2b1",
+        "c2b2",
+        "c2b3",
+        "c2c1",
+        "c2d1",
+        "c2d2",
+        "c2d3",
+        "c2e2",
+        "c2e4",
+        "c2f5",
+        "c2g6",
+        "e1c1",
+        "e1d1",
+        "e1d2",
+        "e1e2",
+        "e1f1",
+        "e1g1",
+        "f2f3",
+        "f2f4",
+        "f6g7",
+        "g2g3",
+        "g2g4",
+        "h1f1",
+        "h1g1",
+        "h2h3",
+        "h4g3",
+        "h4g5",
+        "h7d3",
+        "h7e4",
+        "h7f5",
+        "h7g6",
+        "h7g8"
+      ],
+      "expanded_moves": [
+        "a1a2",
+        "a1b1"
+      ]
+    },
+    {
+      "case": "t2Zw8",
+      "path": [
+        "a1a2"
+      ],
+      "condition": "fixed|fixed",
+      "original_sums": [
+        1.8500000000000008
+      ],
+      "maximum_probability": 0.08108108108108104,
+      "tied_top_moves": [
+        "a2a1",
+        "h7g8"
+      ],
+      "expanded_moves": []
+    },
+    {
+      "case": "t2Zw8",
+      "path": [
+        "a1b1"
+      ],
+      "condition": "fixed|fixed",
+      "original_sums": [
+        0.5400000000000003
+      ],
+      "maximum_probability": 0.09259259259259256,
+      "tied_top_moves": [
+        "a3a4"
+      ],
+      "expanded_moves": []
+    }
+  ],
+  "valid_action_only_metrics": [
+    {
+      "h": 1,
+      "n": 6,
+      "action_agreement": 0.8333333333333334,
+      "mean_brier": 0.9740212411495209,
+      "mean_nll": 3.6686767467964176
+    },
+    {
+      "h": 2,
+      "n": 6,
+      "action_agreement": 0.0,
+      "mean_brier": 0.9727666491275033,
+      "mean_nll": 3.6686767467964176
+    }
+  ],
+  "notes": [
+    "All-attempt metrics remain in summary.json. Invalid or truncated samples are retained there.",
+    "Valid-only metrics are conditional diagnostics and must not replace the reported failure rate.",
+    "A flat forecast can have many tied top actions; top-1 agreement then depends on the fixed tie-break rule.",
+    "Path scores at h=2 include coarse UNEXPANDED categories and are not full-tree accuracy."
+  ],
+  "call_states": {
+    "completed": 24
+  },
+  "finish_statuses": {
+    "completed": 24
+  },
+  "input_tokens": 74790,
+  "output_tokens": 50628
+}

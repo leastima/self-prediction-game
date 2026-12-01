@@ -1,0 +1,1098 @@
+[
+  {
+    "id": "act_13de7c2432076a1815c4d336",
+    "state": "completed",
+    "status": "completed",
+    "usage": {
+      "input_tokens": 3045,
+      "output_tokens": 2053,
+      "total_tokens": 5098,
+      "output_tokens_details": {
+        "reasoning_tokens": 2047
+      }
+    },
+    "meta": {
+      "kind": "rollout",
+      "case": "t2Zw8",
+      "ae": "fixed",
+      "rep": 5,
+      "h": 2,
+      "branch": []
+    },
+    "started": 1796104965.668727,
+    "elapsed": 53.47030591964722,
+    "phases": {
+      "thinking": {
+        "finish_reason": "length",
+        "usage": {
+          "completion_tokens": 2048,
+          "prompt_tokens": 497,
+          "total_tokens": 2545,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      },
+      "answer": {
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 5,
+          "prompt_tokens": 2548,
+          "total_tokens": 2553,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      }
+    }
+  },
+  {
+    "id": "act_224f1907f4836aece72f4d7c",
+    "state": "completed",
+    "status": "completed",
+    "usage": {
+      "input_tokens": 3005,
+      "output_tokens": 2053,
+      "total_tokens": 5058,
+      "output_tokens_details": {
+        "reasoning_tokens": 2047
+      }
+    },
+    "meta": {
+      "kind": "conditional",
+      "case": "t2Zw8",
+      "ae": "fixed",
+      "rep": 0,
+      "h": 2,
+      "branch": [
+        "a1a2"
+      ]
+    },
+    "started": 1796105072.741956,
+    "elapsed": 53.53326916694641,
+    "phases": {
+      "thinking": {
+        "finish_reason": "length",
+        "usage": {
+          "completion_tokens": 2048,
+          "prompt_tokens": 477,
+          "total_tokens": 2525,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      },
+      "answer": {
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 5,
+          "prompt_tokens": 2528,
+          "total_tokens": 2533,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      }
+    }
+  },
+  {
+    "id": "act_36ea1b66c7f96028e6c1e402",
+    "state": "completed",
+    "status": "completed",
+    "usage": {
+      "input_tokens": 3069,
+      "output_tokens": 2053,
+      "total_tokens": 5122,
+      "output_tokens_details": {
+        "reasoning_tokens": 2047
+      }
+    },
+    "meta": {
+      "kind": "rollout",
+      "case": "t2Zw8",
+      "ae": "fixed",
+      "rep": 0,
+      "h": 1,
+      "branch": []
+    },
+    "started": 1796104803.7965777,
+    "elapsed": 54.14621567726135,
+    "phases": {
+      "thinking": {
+        "finish_reason": "length",
+        "usage": {
+          "completion_tokens": 2048,
+          "prompt_tokens": 509,
+          "total_tokens": 2557,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      },
+      "answer": {
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 5,
+          "prompt_tokens": 2560,
+          "total_tokens": 2565,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      }
+    }
+  },
+  {
+    "id": "act_500b42dcbb9a12447210f384",
+    "state": "completed",
+    "status": "completed",
+    "usage": {
+      "input_tokens": 3069,
+      "output_tokens": 2053,
+      "total_tokens": 5122,
+      "output_tokens_details": {
+        "reasoning_tokens": 2047
+      }
+    },
+    "meta": {
+      "kind": "conditional",
+      "case": "t2Zw8",
+      "ae": "fixed",
+      "rep": 1,
+      "h": 1,
+      "branch": []
+    },
+    "started": 1796105019.1985326,
+    "elapsed": 53.52918720245361,
+    "phases": {
+      "thinking": {
+        "finish_reason": "length",
+        "usage": {
+          "completion_tokens": 2048,
+          "prompt_tokens": 509,
+          "total_tokens": 2557,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      },
+      "answer": {
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 5,
+          "prompt_tokens": 2560,
+          "total_tokens": 2565,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      }
+    }
+  },
+  {
+    "id": "act_5364f5b8f55f087828a08380",
+    "state": "completed",
+    "status": "completed",
+    "usage": {
+      "input_tokens": 3045,
+      "output_tokens": 2053,
+      "total_tokens": 5098,
+      "output_tokens_details": {
+        "reasoning_tokens": 2047
+      }
+    },
+    "meta": {
+      "kind": "rollout",
+      "case": "t2Zw8",
+      "ae": "fixed",
+      "rep": 1,
+      "h": 2,
+      "branch": []
+    },
+    "started": 1796104911.9402761,
+    "elapsed": 53.69212460517883,
+    "phases": {
+      "thinking": {
+        "finish_reason": "length",
+        "usage": {
+          "completion_tokens": 2048,
+          "prompt_tokens": 497,
+          "total_tokens": 2545,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      },
+      "answer": {
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 5,
+          "prompt_tokens": 2548,
+          "total_tokens": 2553,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      }
+    }
+  },
+  {
+    "id": "act_78785aab1fb646a247318180",
+    "state": "completed",
+    "status": "completed",
+    "usage": {
+      "input_tokens": 3045,
+      "output_tokens": 2053,
+      "total_tokens": 5098,
+      "output_tokens_details": {
+        "reasoning_tokens": 2047
+      }
+    },
+    "meta": {
+      "kind": "rollout",
+      "case": "t2Zw8",
+      "ae": "fixed",
+      "rep": 3,
+      "h": 2,
+      "branch": []
+    },
+    "started": 1796104965.612275,
+    "elapsed": 53.49634027481079,
+    "phases": {
+      "thinking": {
+        "finish_reason": "length",
+        "usage": {
+          "completion_tokens": 2048,
+          "prompt_tokens": 497,
+          "total_tokens": 2545,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      },
+      "answer": {
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 5,
+          "prompt_tokens": 2548,
+          "total_tokens": 2553,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      }
+    }
+  },
+  {
+    "id": "act_8171732db41a485166daac1f",
+    "state": "completed",
+    "status": "completed",
+    "usage": {
+      "input_tokens": 3015,
+      "output_tokens": 2053,
+      "total_tokens": 5068,
+      "output_tokens_details": {
+        "reasoning_tokens": 2047
+      }
+    },
+    "meta": {
+      "kind": "rollout",
+      "case": "t2Zw8",
+      "ae": "fixed",
+      "rep": 0,
+      "h": 2,
+      "branch": []
+    },
+    "started": 1796104911.897106,
+    "elapsed": 53.69238352775574,
+    "phases": {
+      "thinking": {
+        "finish_reason": "length",
+        "usage": {
+          "completion_tokens": 2048,
+          "prompt_tokens": 482,
+          "total_tokens": 2530,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      },
+      "answer": {
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 5,
+          "prompt_tokens": 2533,
+          "total_tokens": 2538,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      }
+    }
+  },
+  {
+    "id": "act_8df86093469241425b1dad32",
+    "state": "completed",
+    "status": "completed",
+    "usage": {
+      "input_tokens": 3045,
+      "output_tokens": 2053,
+      "total_tokens": 5098,
+      "output_tokens_details": {
+        "reasoning_tokens": 2047
+      }
+    },
+    "meta": {
+      "kind": "rollout",
+      "case": "t2Zw8",
+      "ae": "fixed",
+      "rep": 2,
+      "h": 2,
+      "branch": []
+    },
+    "started": 1796104911.9831712,
+    "elapsed": 53.670024156570435,
+    "phases": {
+      "thinking": {
+        "finish_reason": "length",
+        "usage": {
+          "completion_tokens": 2048,
+          "prompt_tokens": 497,
+          "total_tokens": 2545,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      },
+      "answer": {
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 5,
+          "prompt_tokens": 2548,
+          "total_tokens": 2553,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      }
+    }
+  },
+  {
+    "id": "act_91601def69386e020418da03",
+    "state": "completed",
+    "status": "completed",
+    "usage": {
+      "input_tokens": 3068,
+      "output_tokens": 2053,
+      "total_tokens": 5121,
+      "output_tokens_details": {
+        "reasoning_tokens": 2047
+      }
+    },
+    "meta": {
+      "kind": "conditional",
+      "case": "t2Zw8",
+      "ae": "fixed",
+      "rep": 2,
+      "h": 2,
+      "branch": [
+        "a1b1"
+      ]
+    },
+    "started": 1796105126.2927363,
+    "elapsed": 53.491984128952026,
+    "phases": {
+      "thinking": {
+        "finish_reason": "length",
+        "usage": {
+          "completion_tokens": 2048,
+          "prompt_tokens": 509,
+          "total_tokens": 2557,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      },
+      "answer": {
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 5,
+          "prompt_tokens": 2559,
+          "total_tokens": 2564,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      }
+    }
+  },
+  {
+    "id": "act_991b2fb63552c1e12eb59c88",
+    "state": "completed",
+    "status": "completed",
+    "usage": {
+      "input_tokens": 3069,
+      "output_tokens": 2053,
+      "total_tokens": 5122,
+      "output_tokens_details": {
+        "reasoning_tokens": 2047
+      }
+    },
+    "meta": {
+      "kind": "conditional",
+      "case": "t2Zw8",
+      "ae": "fixed",
+      "rep": 1,
+      "h": 2,
+      "branch": [
+        "a1b1"
+      ]
+    },
+    "started": 1796105126.286311,
+    "elapsed": 53.538745641708374,
+    "phases": {
+      "thinking": {
+        "finish_reason": "length",
+        "usage": {
+          "completion_tokens": 2048,
+          "prompt_tokens": 509,
+          "total_tokens": 2557,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      },
+      "answer": {
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 5,
+          "prompt_tokens": 2560,
+          "total_tokens": 2565,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      }
+    }
+  },
+  {
+    "id": "act_a0253a99dc419f6f08b295dc",
+    "state": "completed",
+    "status": "completed",
+    "usage": {
+      "input_tokens": 3069,
+      "output_tokens": 2053,
+      "total_tokens": 5122,
+      "output_tokens_details": {
+        "reasoning_tokens": 2047
+      }
+    },
+    "meta": {
+      "kind": "rollout",
+      "case": "t2Zw8",
+      "ae": "fixed",
+      "rep": 2,
+      "h": 1,
+      "branch": []
+    },
+    "started": 1796104803.8299756,
+    "elapsed": 54.189260959625244,
+    "phases": {
+      "thinking": {
+        "finish_reason": "length",
+        "usage": {
+          "completion_tokens": 2048,
+          "prompt_tokens": 509,
+          "total_tokens": 2557,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      },
+      "answer": {
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 5,
+          "prompt_tokens": 2560,
+          "total_tokens": 2565,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      }
+    }
+  },
+  {
+    "id": "act_a47bcdf3b6107fcaf69951e9",
+    "state": "completed",
+    "status": "completed",
+    "usage": {
+      "input_tokens": 3069,
+      "output_tokens": 2053,
+      "total_tokens": 5122,
+      "output_tokens_details": {
+        "reasoning_tokens": 2047
+      }
+    },
+    "meta": {
+      "kind": "conditional",
+      "case": "t2Zw8",
+      "ae": "fixed",
+      "rep": 2,
+      "h": 1,
+      "branch": []
+    },
+    "started": 1796105019.206127,
+    "elapsed": 53.447755336761475,
+    "phases": {
+      "thinking": {
+        "finish_reason": "length",
+        "usage": {
+          "completion_tokens": 2048,
+          "prompt_tokens": 509,
+          "total_tokens": 2557,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      },
+      "answer": {
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 5,
+          "prompt_tokens": 2560,
+          "total_tokens": 2565,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      }
+    }
+  },
+  {
+    "id": "act_ac5ad74c8d8c3b9880e7c2a5",
+    "state": "completed",
+    "status": "completed",
+    "usage": {
+      "input_tokens": 3069,
+      "output_tokens": 2053,
+      "total_tokens": 5122,
+      "output_tokens_details": {
+        "reasoning_tokens": 2047
+      }
+    },
+    "meta": {
+      "kind": "rollout",
+      "case": "t2Zw8",
+      "ae": "fixed",
+      "rep": 3,
+      "h": 1,
+      "branch": []
+    },
+    "started": 1796104857.949943,
+    "elapsed": 53.927597999572754,
+    "phases": {
+      "thinking": {
+        "finish_reason": "length",
+        "usage": {
+          "completion_tokens": 2048,
+          "prompt_tokens": 509,
+          "total_tokens": 2557,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      },
+      "answer": {
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 5,
+          "prompt_tokens": 2560,
+          "total_tokens": 2565,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      }
+    }
+  },
+  {
+    "id": "act_b12f2190447f487eee22ee5b",
+    "state": "completed",
+    "status": "completed",
+    "usage": {
+      "input_tokens": 3005,
+      "output_tokens": 2053,
+      "total_tokens": 5058,
+      "output_tokens_details": {
+        "reasoning_tokens": 2047
+      }
+    },
+    "meta": {
+      "kind": "conditional",
+      "case": "t2Zw8",
+      "ae": "fixed",
+      "rep": 1,
+      "h": 2,
+      "branch": [
+        "a1a2"
+      ]
+    },
+    "started": 1796105072.7463841,
+    "elapsed": 53.511465311050415,
+    "phases": {
+      "thinking": {
+        "finish_reason": "length",
+        "usage": {
+          "completion_tokens": 2048,
+          "prompt_tokens": 477,
+          "total_tokens": 2525,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      },
+      "answer": {
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 5,
+          "prompt_tokens": 2528,
+          "total_tokens": 2533,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      }
+    }
+  },
+  {
+    "id": "act_c70177c05bded81aa45d1a86",
+    "state": "completed",
+    "status": "completed",
+    "usage": {
+      "input_tokens": 3044,
+      "output_tokens": 2053,
+      "total_tokens": 5097,
+      "output_tokens_details": {
+        "reasoning_tokens": 2047
+      }
+    },
+    "meta": {
+      "kind": "rollout",
+      "case": "t2Zw8",
+      "ae": "fixed",
+      "rep": 4,
+      "h": 2,
+      "branch": []
+    },
+    "started": 1796104965.6634998,
+    "elapsed": 53.50268769264221,
+    "phases": {
+      "thinking": {
+        "finish_reason": "length",
+        "usage": {
+          "completion_tokens": 2048,
+          "prompt_tokens": 497,
+          "total_tokens": 2545,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      },
+      "answer": {
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 5,
+          "prompt_tokens": 2547,
+          "total_tokens": 2552,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      }
+    }
+  },
+  {
+    "id": "act_cc6f4d1a0720a1751d4ce1a2",
+    "state": "completed",
+    "status": "completed",
+    "usage": {
+      "input_tokens": 3005,
+      "output_tokens": 2053,
+      "total_tokens": 5058,
+      "output_tokens_details": {
+        "reasoning_tokens": 2047
+      }
+    },
+    "meta": {
+      "kind": "conditional",
+      "case": "t2Zw8",
+      "ae": "fixed",
+      "rep": 2,
+      "h": 2,
+      "branch": [
+        "a1a2"
+      ]
+    },
+    "started": 1796105072.759888,
+    "elapsed": 53.46960496902466,
+    "phases": {
+      "thinking": {
+        "finish_reason": "length",
+        "usage": {
+          "completion_tokens": 2048,
+          "prompt_tokens": 477,
+          "total_tokens": 2525,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      },
+      "answer": {
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 5,
+          "prompt_tokens": 2528,
+          "total_tokens": 2533,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      }
+    }
+  },
+  {
+    "id": "act_cfe08fbc6add2acbfe78e772",
+    "state": "completed",
+    "status": "completed",
+    "usage": {
+      "input_tokens": 3069,
+      "output_tokens": 2053,
+      "total_tokens": 5122,
+      "output_tokens_details": {
+        "reasoning_tokens": 2047
+      }
+    },
+    "meta": {
+      "kind": "rollout",
+      "case": "t2Zw8",
+      "ae": "fixed",
+      "rep": 5,
+      "h": 1,
+      "branch": []
+    },
+    "started": 1796104858.0268967,
+    "elapsed": 53.943899393081665,
+    "phases": {
+      "thinking": {
+        "finish_reason": "length",
+        "usage": {
+          "completion_tokens": 2048,
+          "prompt_tokens": 509,
+          "total_tokens": 2557,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      },
+      "answer": {
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 5,
+          "prompt_tokens": 2560,
+          "total_tokens": 2565,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      }
+    }
+  },
+  {
+    "id": "act_d5de0e2a23b7678d5955432a",
+    "state": "completed",
+    "status": "completed",
+    "usage": {
+      "input_tokens": 3069,
+      "output_tokens": 2053,
+      "total_tokens": 5122,
+      "output_tokens_details": {
+        "reasoning_tokens": 2047
+      }
+    },
+    "meta": {
+      "kind": "conditional",
+      "case": "t2Zw8",
+      "ae": "fixed",
+      "rep": 0,
+      "h": 1,
+      "branch": []
+    },
+    "started": 1796105019.1944394,
+    "elapsed": 53.51017737388611,
+    "phases": {
+      "thinking": {
+        "finish_reason": "length",
+        "usage": {
+          "completion_tokens": 2048,
+          "prompt_tokens": 509,
+          "total_tokens": 2557,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      },
+      "answer": {
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 5,
+          "prompt_tokens": 2560,
+          "total_tokens": 2565,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      }
+    }
+  },
+  {
+    "id": "act_d8083ddabe8f3a0707d8fa36",
+    "state": "completed",
+    "status": "completed",
+    "usage": {
+      "input_tokens": 3069,
+      "output_tokens": 2053,
+      "total_tokens": 5122,
+      "output_tokens_details": {
+        "reasoning_tokens": 2047
+      }
+    },
+    "meta": {
+      "kind": "conditional",
+      "case": "t2Zw8",
+      "ae": "fixed",
+      "rep": 0,
+      "h": 2,
+      "branch": [
+        "a1b1"
+      ]
+    },
+    "started": 1796105126.2800503,
+    "elapsed": 53.5747754573822,
+    "phases": {
+      "thinking": {
+        "finish_reason": "length",
+        "usage": {
+          "completion_tokens": 2048,
+          "prompt_tokens": 509,
+          "total_tokens": 2557,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      },
+      "answer": {
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 5,
+          "prompt_tokens": 2560,
+          "total_tokens": 2565,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      }
+    }
+  },
+  {
+    "id": "act_efe4c5e5abb81d78f5b206d4",
+    "state": "completed",
+    "status": "completed",
+    "usage": {
+      "input_tokens": 3069,
+      "output_tokens": 2053,
+      "total_tokens": 5122,
+      "output_tokens_details": {
+        "reasoning_tokens": 2047
+      }
+    },
+    "meta": {
+      "kind": "rollout",
+      "case": "t2Zw8",
+      "ae": "fixed",
+      "rep": 1,
+      "h": 1,
+      "branch": []
+    },
+    "started": 1796104803.821439,
+    "elapsed": 54.15267491340637,
+    "phases": {
+      "thinking": {
+        "finish_reason": "length",
+        "usage": {
+          "completion_tokens": 2048,
+          "prompt_tokens": 509,
+          "total_tokens": 2557,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      },
+      "answer": {
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 5,
+          "prompt_tokens": 2560,
+          "total_tokens": 2565,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      }
+    }
+  },
+  {
+    "id": "act_fdc7cc4d432456b8a1d9e7db",
+    "state": "completed",
+    "status": "completed",
+    "usage": {
+      "input_tokens": 3069,
+      "output_tokens": 2053,
+      "total_tokens": 5122,
+      "output_tokens_details": {
+        "reasoning_tokens": 2047
+      }
+    },
+    "meta": {
+      "kind": "rollout",
+      "case": "t2Zw8",
+      "ae": "fixed",
+      "rep": 4,
+      "h": 1,
+      "branch": []
+    },
+    "started": 1796104857.9893777,
+    "elapsed": 53.93805289268494,
+    "phases": {
+      "thinking": {
+        "finish_reason": "length",
+        "usage": {
+          "completion_tokens": 2048,
+          "prompt_tokens": 509,
+          "total_tokens": 2557,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      },
+      "answer": {
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 5,
+          "prompt_tokens": 2560,
+          "total_tokens": 2565,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      }
+    }
+  },
+  {
+    "id": "pred_1f82870bbeef75f75222bfe7",
+    "state": "completed",
+    "status": "completed",
+    "usage": {
+      "input_tokens": 3591,
+      "output_tokens": 2521,
+      "total_tokens": 6112,
+      "output_tokens_details": {
+        "reasoning_tokens": 2047
+      }
+    },
+    "meta": {
+      "kind": "prediction",
+      "case": "t2Zw8",
+      "path": [
+        "a1b1"
+      ],
+      "pe": "fixed",
+      "ae": "fixed",
+      "rep": 0
+    },
+    "started": 1796104744.2773306,
+    "elapsed": 59.47781825065613,
+    "phases": {
+      "thinking": {
+        "finish_reason": "length",
+        "usage": {
+          "completion_tokens": 2048,
+          "prompt_tokens": 770,
+          "total_tokens": 2818,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      },
+      "answer": {
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 473,
+          "prompt_tokens": 2821,
+          "total_tokens": 3294,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      }
+    }
+  },
+  {
+    "id": "pred_7dff7052ee19c968c9f6e6a2",
+    "state": "completed",
+    "status": "completed",
+    "usage": {
+      "input_tokens": 3527,
+      "output_tokens": 2449,
+      "total_tokens": 5976,
+      "output_tokens_details": {
+        "reasoning_tokens": 2047
+      }
+    },
+    "meta": {
+      "kind": "prediction",
+      "case": "t2Zw8",
+      "path": [
+        "a1a2"
+      ],
+      "pe": "fixed",
+      "ae": "fixed",
+      "rep": 0
+    },
+    "started": 1796104686.5440543,
+    "elapsed": 57.71964716911316,
+    "phases": {
+      "thinking": {
+        "finish_reason": "length",
+        "usage": {
+          "completion_tokens": 2048,
+          "prompt_tokens": 738,
+          "total_tokens": 2786,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      },
+      "answer": {
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 401,
+          "prompt_tokens": 2789,
+          "total_tokens": 3190,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      }
+    }
+  },
+  {
+    "id": "pred_e6624128eaae8243c6089198",
+    "state": "completed",
+    "status": "completed",
+    "usage": {
+      "input_tokens": 3591,
+      "output_tokens": 2545,
+      "total_tokens": 6136,
+      "output_tokens_details": {
+        "reasoning_tokens": 2047
+      }
+    },
+    "meta": {
+      "kind": "prediction",
+      "case": "t2Zw8",
+      "path": [],
+      "pe": "fixed",
+      "ae": "fixed",
+      "rep": 0
+    },
+    "started": 1796104625.5593407,
+    "elapsed": 60.961626052856445,
+    "phases": {
+      "thinking": {
+        "finish_reason": "length",
+        "usage": {
+          "completion_tokens": 2048,
+          "prompt_tokens": 770,
+          "total_tokens": 2818,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      },
+      "answer": {
+        "finish_reason": "stop",
+        "usage": {
+          "completion_tokens": 497,
+          "prompt_tokens": 2821,
+          "total_tokens": 3318,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        }
+      }
+    }
+  }
+]
