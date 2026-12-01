@@ -1,0 +1,99 @@
+"""One board, one fixed thinking setting, prospective forecasts then independent samples."""
+import argparse
+import asyncio
+import json
+import time
+from collections import Counter
+from pathlib import Path
+from transformers import AutoTokenizer
+from qwen_backend import QwenClient
+from tree_core import (Config, CASE, run_experiment, evaluate, evaluate_conditional, usage_records,
+                       save, reconstruct, mean_prediction, opponent_move, proper_scores)
+
+
+def explicit_tree(tree):
+    layers=[]
+    for node in tree['nodes']:
+        own_depth=len(node['path'])
+        entry=dict(layer=2*own_depth, turn='self', own_path=node['path'],fen=node['fen'],terminal=node['terminal'])
+        layers.append(entry)
+        if node['terminal']: continue
+        probs=mean_prediction(node['predictions']['fixed|fixed'])
+        entry['probabilities']=probs
+        entry['expanded_moves']=node['expand']
+        for move in node['expand']:
+            board=reconstruct(tree['case'],node['path']); board.push_uci(move)
+            reply=None if board.is_game_over() else opponent_move(board).uci()
+            layers.append(dict(layer=2*own_depth+1,turn='opponent',own_path=node['path']+[move],
+                               fen=board.fen(),probabilities={reply:1.0} if reply else {},terminal=board.is_game_over()))
+    return layers
+
+
+def summarize(trees,samples,conditional,rows,crows,cfg):
+    horizons=[]
+    for h in range(1,cfg.depth+1):
+        rr=[r for r in rows if r['h']==h]
+        horizons.append(dict(own_action_index=h,n=len(rr),
+            action_agreement=sum(r['action_hit'] for r in rr)/len(rr),
+            legal_action_rate=sum(r['action_eligible'] for r in rr)/len(rr),
+            mean_brier=sum(r['brier'] for r in rr)/len(rr),
+            mean_nll=sum(r['nll'] for r in rr)/len(rr),
+            observed_coverage=sum(r['covered'] for r in rr)/len(rr),
+            represented_mass=rr[0]['represented_mass']))
+    nodes=[]
+    for sample in conditional:
+        node=next(n for n in trees[0]['nodes'] if n['path']==sample['path'])
+        p=mean_prediction(node['predictions']['fixed|fixed'])
+        counts=Counter(r.get('move','INVALID') for r in sample['records'])
+        n=len(sample['records']); categories=set(p)|set(counts)
+        nodes.append(dict(path=sample['path'],n=n,counts=dict(counts),
+                          predicted_top=sorted(p.items(),key=lambda x:(-x[1],x[0]))[:5],
+                          tv_distance=0.5*sum(abs(p.get(a,0)-counts.get(a,0)/n) for a in categories),
+                          mean_brier=sum(proper_scores(p,r.get('move','INVALID'))['brier'] for r in sample['records'])/n))
+    usage=usage_records(cfg)
+    return dict(model=cfg.model,setting='thinking enabled; fixed sampling',
+                horizon_metrics=horizons,conditional_node_metrics=nodes,
+                completed_calls=len(usage),total_tokens=sum(u['total_tokens'] for u in usage),
+                approximate_reasoning_tokens=sum(u['reasoning_tokens'] for u in usage),
+                invalid_rollout_steps=sum(s['status'] not in ('ok','terminal') for r in samples for s in r['steps']),
+                notes=['Smoke test only; six trajectories, three independent reset samples per expanded self node.',
+                       'Brier at depth 2 scores the coarse joint path distribution including UNEXPANDED mass.',
+                       'No forecasts are fed to the actor. The opponent is deterministic, not another LLM.',
+                       'Reported probabilities are normalized from model weights; original sums retained.',
+                       'No claim of comparability to the prior Luna run or of statistical significance.'])
+
+
+async def main(args):
+    meta=json.loads(Path(args.model_meta).read_text())
+    tokenizer=AutoTokenizer.from_pretrained(meta['path'],local_files_only=True)
+    client=QwenClient(args.base_url,tokenizer,meta['revision'],cap=8192)
+    cfg=Config(model='Qwen/Qwen3-8B',efforts=('fixed',),fixed='fixed',mode='prediction',
+               depth=2,branches=2,forecast_repeats=1,rollout_repeats=6,conditional_repeats=3,
+               cap=8192,token_limit=500000,concurrency=3,run_dir=args.run_dir)
+    start=time.time()
+    try:
+        trees,samples,conditional=await run_experiment(client,cfg,[CASE])
+        rows=evaluate(trees,samples); crows=evaluate_conditional(trees,conditional)
+        save(Path(cfg.run_dir)/'metrics.json',rows)
+        save(Path(cfg.run_dir)/'conditional_metrics.json',crows)
+        save(Path(cfg.run_dir)/'explicit_tree.json',explicit_tree(trees[0]))
+        summary=summarize(trees,samples,conditional,rows,crows,cfg)
+        summary['wall_seconds']=time.time()-start
+        records=[json.loads(p.read_text()) for p in (Path(cfg.run_dir)/'calls').glob('*.json')]
+        forecasts=[r for r in records if r['meta']['kind']=='prediction']
+        actors=[r for r in records if r['meta']['kind']!='prediction']
+        assert max(r['started']+r['elapsed'] for r in forecasts)<=min(r['started'] for r in actors)
+        assert all('probabilities' not in r['request']['input'] for r in actors)
+        summary['prediction_frozen_before_sampling']=True
+        save(Path(cfg.run_dir)/'summary.json',summary)
+        print(json.dumps(summary,indent=2),flush=True)
+    finally:
+        await client.close()
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--base-url',default='http://127.0.0.1:8000/v1')
+    parser.add_argument('--model-meta',required=True)
+    parser.add_argument('--run-dir',required=True)
+    asyncio.run(main(parser.parse_args()))

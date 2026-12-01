@@ -1,0 +1,98 @@
+# Chess self-prediction trees
+
+Predict a model's future chess-action distributions, then compare them with independently sampled behavior. The current smoke experiment uses **Qwen3-8B for both prediction and execution**, with one fixed reasoning configuration. It does not compare reasoning budgets.
+
+## Protocol
+
+1. Restore the board and observed move history (`CASE` in `tree_core.py`).
+2. At each prospective self-action node, forecast a probability for every legal move. Expand the top two moves, applying a deterministic opponent reply after each one. Forecast depth is two **own actions**, not two individual plies.
+3. Save and freeze all forecasts **before** any execution samples are generated.
+4. Sample six independent two-action trajectories. The actor sees the current board, actual history, legal moves and opponent policy; it never sees the forecast tree or probabilities.
+5. At each expanded self-action node, independently reset to that state/history and sample three more actions to check the conditional distribution.
+6. Save the scores, raw requests/responses, usage, model revision and decoding configuration.
+
+The internal tree indexes self-action prefixes. `explicit_tree.json` also records the intervening opponent layers. The opponent prioritizes immediate mate, captured material/promotion gain, check, then UCI lexical order. It is deterministic and is not an LLM or Stockfish.
+
+The forecast is assembled through separate model calls at hypothetical states. This is **conditional self-prediction**, not a whole tree generated in one initial model response.
+
+## Fixed Qwen setting
+
+- Checkpoint: `Qwen/Qwen3-8B`; the downloaded Hugging Face revision is recorded.
+- BF16 inference via vLLM 0.11.2.
+- Thinking enabled; temperature 0.6, top-p 0.95, top-k 20.
+- Maximum 8,192 generated tokens per call, including thinking and final output; this is not a dedicated thinking-token budget.
+- Unique reproducible seed derived from each independent sample ID.
+- Forecast output uses a JSON schema containing all legal moves. Probabilities remain model predictions, not token log-probabilities. Nonnegative weights are normalized and their original sum is retained.
+- Actor output is unconstrained text, validated as one legal UCI move. Invalid or truncated actions remain failures; they are not repaired or resampled silently.
+
+## Local offline checks
+
+Python 3.11 recommended:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python -m unittest -v test_tree_core test_qwen_backend
+```
+
+These tests use fake responses and do not download model weights or call a paid API.
+
+## Skipjack deployment
+
+Clone this repository on Skipjack. Choose a personal directory on your project's scratch storage and your authorized Slurm account. Do not install or run inference on login nodes.
+
+```bash
+git clone https://github.com/leastima/self-prediction-game.git
+cd self-prediction-game
+mkdir -p logs
+export QWEN_WORK=/path/to/your/personal/scratch/chess-qwen
+sbatch --account=YOUR_ACCOUNT slurm/qwen_setup.sbatch
+```
+
+After setup completes (or use `--dependency=afterok:SETUP_JOB_ID`):
+
+```bash
+sbatch --account=YOUR_ACCOUNT slurm/qwen_smoke.sbatch
+squeue --me
+sacct -j JOB_ID --format=JobID,State,Elapsed,ExitCode
+tail -f logs/qwen8b-tree-JOB_ID.log
+```
+
+Setup requests a CPU job. The smoke job requests one full GPU, starts vLLM on loopback, runs the experiment and shuts down the server on exit. Default GPU partitions are `a100,l40s,h200`; override with `--partition` as needed. A 20 GB MIG slice is not the default target for BF16 8B inference.
+
+For an already running local Qwen server:
+
+```bash
+python run_qwen_smoke.py \
+  --base-url http://127.0.0.1:8000/v1 \
+  --model-meta "$QWEN_WORK/model.json" \
+  --run-dir runs/my_smoke
+```
+
+No OpenAI credentials are required for local Qwen inference. The backend adapter refuses non-loopback server addresses.
+
+## Outputs and interpretation
+
+Outputs live under `runs/qwen8b_smoke_JOB_ID/`:
+
+- `manifest.json`, `model.json`, `requirements.lock.txt`: experiment identity and environment.
+- `calls/`: durable raw calls, completion status and token usage.
+- `frozen_trees.json`, `explicit_tree.json`: forecasts and alternating player layers.
+- `rollouts.json`, `conditional.json`: actual sampled actions.
+- `metrics.json`, `conditional_metrics.json`, `summary.json`: evaluation results.
+- `server.log`, `gpu.txt`: serving and hardware information.
+
+**Brier score** is the unnormalized multiclass score, with lower values better. At depth two it evaluates joint path probabilities over the retained/coarsened tree. Unexpanded probability mass is retained in explicit `UNEXPANDED` categories rather than renormalized away. NLL is clipped at probability 1e-12 and zero-probability events are flagged.
+
+**Action agreement** compares the forecast marginal's top move with each sampled own action. Invalid outputs count as misses. **Coverage** distinguishes observed trajectories that enter expanded branches from the probability mass represented by the tree. **Conditional TV distance** compares each node's forecast with its independent reset-sample frequencies.
+
+Six trajectories and three reset samples per node only establish that the pipeline runs. They do not establish calibrated probabilities, a general self-prediction capability, or a significant improvement over another model. The previous Luna experiment uses a different model/protocol configuration and is not a controlled comparison.
+
+Raw experiment data, model weights, environments and secrets are excluded from Git by default.
+
+## References
+
+- [Qwen3-8B model card](https://huggingface.co/Qwen/Qwen3-8B)
+- [Qwen deployment with vLLM](https://qwen.readthedocs.io/en/latest/deployment/vllm.html)
+- [Skipjack job submission](https://docs.arch.jhu.edu/en/latest/1_Clusters/Skipjack/2_Slurm/Job_Submission.html)
