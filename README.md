@@ -84,7 +84,7 @@ QWEN_FULL_TREE=1 QWEN_TREE_DEPTH=1 QWEN_ROLLOUT_DEPTH=1 QWEN_ROLLOUT_REPEATS=20 
   sbatch --account=YOUR_ACCOUNT --partition=l40s slurm/qwen_smoke.sbatch
 ```
 
-This retains all 41 root actions and samples only one own action after the fixed observed prefix (`d3h7`, opponent `g8f8`). It does not simulate another opponent reply or a second own action. To keep a two-action forecast tree while evaluating only the next action, set `QWEN_TREE_DEPTH=2` and keep `QWEN_ROLLOUT_DEPTH=1`. Prediction depth and evaluated horizon are recorded separately; unobserved later actions are not counted as failures.
+This retains all 41 root actions and samples only one own action after the fixed observed prefix (`d3h7`, opponent `g8f8`). It does not simulate another opponent reply or a second own action. For the requested full-tree-then-single-step protocol, set `QWEN_TREE_DEPTH=2` and keep `QWEN_ROLLOUT_DEPTH=1` with 20 repeats. All 42 forecast nodes, 1,363 leaf paths and a `tree_ready.json` validation checkpoint are saved before any actor samples begin. Prediction depth and evaluated horizon are recorded separately; unobserved later actions are not counted as failures.
 
 For an already running local Qwen server:
 

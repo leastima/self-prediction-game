@@ -239,16 +239,17 @@ async def actor_action(calls, case, board, ae, rep, h, prefix='rollout', branch=
 
 async def rollout(calls, case, ae, rep):
     board = root_board(case); steps=[]
-    for h in range(1,(calls.cfg.rollout_depth or calls.cfg.depth)+1):
+    horizon=calls.cfg.rollout_depth or calls.cfg.depth
+    for h in range(1,horizon+1):
         if board.is_game_over():
             steps.append(dict(status='terminal', move='END', fen=board.fen())); continue
         result = await actor_action(calls,case,board,ae,rep,h)
         result['fen'] = board.fen(); steps.append(result)
         if result['status'] != 'ok': break
-        board = advance(board,result['move'])
+        if h<horizon: board = advance(board,result['move'])
     return dict(case=case['id'],ae=ae,rep=rep,steps=steps)
 
-async def run_experiment(client, cfg, cases):
+async def run_experiment(client, cfg, cases, on_tree_frozen=None):
     assert 1 <= cfg.depth <= 3 and (cfg.branches is None or cfg.branches >= 1)
     assert cfg.rollout_depth is None or 1 <= cfg.rollout_depth <= cfg.depth
     assert cfg.forecast_repeats >= 1 and cfg.rollout_repeats >= 1
@@ -267,6 +268,7 @@ async def run_experiment(client, cfg, cases):
     fp=out/'frozen_trees.json'
     if fp.exists(): assert json.loads(fp.read_text())['sha256']==freeze['sha256']
     else: save(fp,freeze)
+    if on_tree_frozen is not None: on_tree_frozen(trees)
     ae_values=sorted({a for p,a in pairs(cfg)})
     samples=await gather_settled(*(rollout(calls,c,a,r) for c in cases for a in ae_values for r in range(cfg.rollout_repeats)))
     save(out/'rollouts.json',samples)
