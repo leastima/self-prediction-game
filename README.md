@@ -98,6 +98,10 @@ pip install matplotlib numpy
 python plot_smoke.py runs/qwen8b_smoke_JOB_ID
 ```
 
+`python audit_results.py runs/qwen8b_smoke_JOB_ID` additionally reports truncations,
+complete trajectories, raw probability sums, tied maxima and valid-action-only
+diagnostics. The latter do not replace the all-attempt failure rates.
+
 ## References
 
 - [Qwen3-8B model card](https://huggingface.co/Qwen/Qwen3-8B)

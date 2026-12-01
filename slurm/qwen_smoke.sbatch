@@ -6,7 +6,7 @@
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=40G
-#SBATCH --time=00:30:00
+#SBATCH --time=00:45:00
 #SBATCH --output=logs/%x-%j.log
 set -euo pipefail
 cd "$SLURM_SUBMIT_DIR"
@@ -43,4 +43,5 @@ done
 curl --fail --silent "http://127.0.0.1:$QWEN_PORT/health" > /dev/null
 "$QWEN_PY" -u run_qwen_smoke.py --base-url "http://127.0.0.1:$QWEN_PORT/v1" \
   --model-meta "$QWEN_WORK/model.json" --run-dir "$QWEN_RUN"
+"$QWEN_PY" audit_results.py "$QWEN_RUN"
 echo QWEN_TREE_SMOKE_COMPLETED
