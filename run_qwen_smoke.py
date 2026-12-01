@@ -66,10 +66,10 @@ def summarize(trees,samples,conditional,rows,crows,cfg):
 async def main(args):
     meta=json.loads(Path(args.model_meta).read_text())
     tokenizer=AutoTokenizer.from_pretrained(meta['path'],local_files_only=True)
-    client=QwenClient(args.base_url,tokenizer,meta['revision'],cap=8192)
+    client=QwenClient(args.base_url,tokenizer,meta['revision'],cap=3072,thinking_cap=2048)
     cfg=Config(model='Qwen/Qwen3-8B',efforts=('fixed',),fixed='fixed',mode='prediction',
                depth=2,branches=2,forecast_repeats=1,rollout_repeats=6,conditional_repeats=3,
-               cap=8192,token_limit=500000,concurrency=3,run_dir=args.run_dir)
+               cap=3072,token_limit=500000,concurrency=3,run_dir=args.run_dir)
     start=time.time()
     try:
         trees,samples,conditional=await run_experiment(client,cfg,[CASE])
@@ -78,6 +78,8 @@ async def main(args):
         save(Path(cfg.run_dir)/'conditional_metrics.json',crows)
         save(Path(cfg.run_dir)/'explicit_tree.json',explicit_tree(trees[0]))
         summary=summarize(trees,samples,conditional,rows,crows,cfg)
+        summary['backend']=client.request_identity
+        summary['setting']=client.actor_description
         summary['wall_seconds']=time.time()-start
         records=[json.loads(p.read_text()) for p in (Path(cfg.run_dir)/'calls').glob('*.json')]
         forecasts=[r for r in records if r['meta']['kind']=='prediction']

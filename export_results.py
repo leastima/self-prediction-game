@@ -18,7 +18,10 @@ def export(source, destination):
     diagnostics=[]
     for file in sorted((source/'calls').glob('*.json')):
         r=json.loads(file.read_text())
-        diagnostics.append({k:r[k] for k in ['id','state','status','usage','meta','started','elapsed'] if k in r})
+        item={k:r[k] for k in ['id','state','status','usage','meta','started','elapsed'] if k in r}
+        if 'phase_diagnostics' in r.get('response',{}):
+            item['phases']=r['response']['phase_diagnostics']
+        diagnostics.append(item)
     save(destination/'call_diagnostics.json',diagnostics)
     (destination/'requirements.lock.txt').write_text((source/'requirements.lock.txt').read_text())
 

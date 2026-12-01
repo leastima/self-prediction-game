@@ -24,10 +24,12 @@ The forecast is assembled through separate model calls at hypothetical states. T
 - Checkpoint: `Qwen/Qwen3-8B`; the downloaded Hugging Face revision is recorded.
 - BF16 inference via vLLM 0.11.2.
 - Thinking enabled; temperature 0.6, top-p 0.95, top-k 20.
-- Maximum 8,192 generated tokens per call, including thinking and final output; this is not a dedicated thinking-token budget.
-- Unique reproducible seed derived from each independent sample ID.
-- Forecast output uses a JSON schema containing all legal moves. Probabilities remain model predictions, not token log-probabilities. Nonnegative weights are normalized and their original sum is retained.
-- Actor output is unconstrained text, validated as one legal UCI move. Invalid or truncated actions remain failures; they are not repaired or resampled silently.
+- Fixed two-phase decoding: at most 2,048 thinking tokens, then an explicit `</think>` handoff and a reserved final-answer allowance (1,024 for forecast JSON; 128 for an action). Both API phases and their full token usage are logged. A thinking-phase length stop is expected; a final-answer length stop remains a failure.
+- Unique reproducible seeds derived from each independent sample ID and decoding phase.
+- Forecast final output uses a JSON schema containing all legal moves. The prompt explicitly requests relative likelihood weights in [0,1]; the program normalizes them and retains the original sum. Missing keys, nonfinite values and all-zero weights fail validation. These are model forecasts, not token log-probabilities.
+- Actor final output remains unconstrained text, validated as one legal UCI move. Invalid or truncated actions remain failures; they are not repaired or resampled silently.
+
+The first archived run used a single 8,192-token allowance; the current protocol changes that decoding policy and is an engineering verification, not a controlled accuracy improvement claim.
 
 ## Local offline checks
 
@@ -108,6 +110,7 @@ diagnostics. The latter do not replace the all-attempt failure rates.
 
 ## References
 
+- [Qwen thinking-budget handoff](https://github.com/QwenLM/Qwen3/blob/main/docs/source/getting_started/thinking_budget.md)
 - [Qwen3-8B model card](https://huggingface.co/Qwen/Qwen3-8B)
 - [Qwen deployment with vLLM](https://qwen.readthedocs.io/en/latest/deployment/vllm.html)
 - [Skipjack job submission](https://docs.arch.jhu.edu/en/latest/1_Clusters/Skipjack/2_Slurm/Job_Submission.html)

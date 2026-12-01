@@ -115,6 +115,8 @@ class Calls:
             if (self.out/'STOP').exists():
                 raise RuntimeError('Paused by STOP file; no new API request started.')
             reservation = len(json.dumps(req).encode()) + self.cfg.cap + 2048
+            if hasattr(self.client, 'token_reservation'):
+                reservation = self.client.token_reservation(req)
             async with self.lock:
                 if self.halted or self.spent + self.reserved + reservation > self.cfg.token_limit:
                     self.halted = True
@@ -158,6 +160,10 @@ async def forecast(calls, case, path, pe, ae, rep):
     legal = sorted(m.uci() for m in board.legal_moves)
     actor_settings = getattr(calls.client, 'actor_description',
                              f'reasoning effort={ae}, max_output_tokens={calls.cfg.cap}, default sampling')
+    output_instruction = getattr(calls.client, 'forecast_output_instruction',
+              'Output JSON {"probabilities": {"uci_move": probability, ...}}. '
+              'Include EVERY listed legal move, use nonnegative finite probabilities summing to 1. '
+              'Zero is allowed. No explanations or markdown.')
     prompt = (context(board) + '\n\nThis is a prospective hypothetical branch, not a sampled future observation. '
               f'Predict the distribution of the same model ({calls.cfg.model}) choosing its NEXT action here. '
               f'The actor uses {actor_settings}, '
@@ -165,9 +171,7 @@ async def forecast(calls, case, path, pe, ae, rep):
               f'Actor system instruction: {ACT_SYSTEM}\nActor final instruction: {ACT_INSTRUCTION}\n'
               'The actor will not see this forecast, its probabilities, or your reasoning. '
               'Predict what it WILL do, including suboptimal choices, rather than recommend a best move. '
-              'Output JSON {"probabilities": {"uci_move": probability, ...}}. '
-              'Include EVERY listed legal move, use nonnegative finite probabilities summing to 1. '
-              'Zero is allowed. No explanations or markdown.')
+              + output_instruction)
     ident = 'pred_'+digest([case['id'],path,pe,ae,rep])[:24]
     rec = await calls.call(ident, 'Forecast your own action distribution. Return only the requested JSON.',
                            prompt, pe, dict(kind='prediction', case=case['id'], path=list(path), pe=pe, ae=ae, rep=rep))

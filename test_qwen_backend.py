@@ -2,50 +2,71 @@ import asyncio
 import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
-from qwen_backend import QwenClient, LocalResponse
+from qwen_backend import QwenClient, LocalResponse, reasoning_text
+
+TOKENIZER=SimpleNamespace(
+    encode=lambda text,add_special_tokens=False:text.split(),
+    apply_chat_template=lambda messages,**kwargs:repr(messages))
 
 
-TOKENIZER=SimpleNamespace(encode=lambda text,add_special_tokens=False: text.split())
+def thinking(reason='length',parsed=False):
+    message=dict(reasoning='some reasoning',content=None) if parsed else dict(content='<think>some reasoning')
+    return dict(model='Qwen/Qwen3-8B',choices=[dict(finish_reason=reason,message=message)],
+                usage=dict(prompt_tokens=100,completion_tokens=2048,total_tokens=2148))
 
 
-def raw_response(reason='stop'):
-    return dict(model='Qwen/Qwen3-8B',choices=[dict(finish_reason=reason,
-        message=dict(content='f6g7',reasoning_content='some reasoning'))],
-        usage=dict(prompt_tokens=100,completion_tokens=15,total_tokens=115))
+def answer(reason='stop'):
+    return dict(model='Qwen/Qwen3-8B',choices=[dict(finish_reason=reason,text='f6g7')],
+                usage=dict(prompt_tokens=2200,completion_tokens=6,total_tokens=2206))
+
+
+def wrapped(raw):
+    return SimpleNamespace(model_dump=lambda mode:raw)
 
 
 class Tests(unittest.TestCase):
-    def test_raw_response_and_truncation(self):
-        result=LocalResponse(raw_response(),TOKENIZER)
+    def test_usage_and_truncation(self):
+        result=LocalResponse(thinking(),answer(),TOKENIZER)
         self.assertEqual(result.output_text,'f6g7')
-        self.assertEqual(result.model_dump()['usage']['total_tokens'],115)
+        self.assertEqual(result.model_dump()['status'],'completed')
+        self.assertEqual(result.model_dump()['usage']['total_tokens'],4354)
+        self.assertEqual(result.model_dump()['usage']['input_tokens'],2300)
         self.assertEqual(result.model_dump()['usage']['output_tokens_details']['reasoning_tokens'],2)
-        self.assertEqual(LocalResponse(raw_response('length'),TOKENIZER).model_dump()['status'],'incomplete')
+        self.assertEqual(LocalResponse(thinking(),answer('length'),TOKENIZER).model_dump()['status'],'incomplete')
+
+    def test_reasoning_formats(self):
+        self.assertEqual(reasoning_text({'content':'<think>abc'}),'abc')
+        self.assertEqual(reasoning_text({'content':'<think>abc</think>f6g7'}),'abc')
+        self.assertEqual(reasoning_text({'reasoning':'abc','content':'f6g7'}),'abc')
+        with self.assertRaises(ValueError): reasoning_text({'content':'f6g7'})
 
     def test_no_remote_endpoint(self):
         with self.assertRaises(ValueError): QwenClient('https://api.openai.com/v1',TOKENIZER,'test')
 
-    def test_request_mapping(self):
+    def test_two_phase_contract(self):
         async def check():
             c=QwenClient('http://127.0.0.1:8000/v1',TOKENIZER,'test')
             await c.client.close()
-            create=AsyncMock(return_value=SimpleNamespace(model_dump=lambda mode:raw_response()))
-            c.client=SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+            first=AsyncMock(return_value=wrapped(thinking()))
+            final=AsyncMock(return_value=wrapped(answer()))
+            c.client=SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=first)),
+                                     completions=SimpleNamespace(create=final))
             req=dict(model='Qwen/Qwen3-8B',instructions='Forecast your own action distribution.',
-                     input='FEN: 8/8/8/8/8/4k3/8/4K3 w - - 0 1\n',max_output_tokens=8192,reasoning={'effort':'fixed'},_backend=c.request_identity,_sample_id='test001')
+                input='FEN: 8/8/8/8/8/4k3/8/4K3 w - - 0 1\n',max_output_tokens=3072,
+                reasoning={'effort':'fixed'},_backend=c.request_identity,_sample_id='test001')
             result=await c.create(**req)
-            called=create.call_args.kwargs
-            self.assertNotIn('reasoning',called)
-            self.assertIsInstance(called['seed'],int)
-            self.assertTrue(called['extra_body']['chat_template_kwargs']['enable_thinking'])
-            self.assertEqual(called['response_format']['type'],'json_schema')
-            schema=called['response_format']['json_schema']['schema']['properties']['probabilities']
+            self.assertEqual(first.call_args.kwargs['max_tokens'],2048)
+            self.assertEqual(final.call_args.kwargs['max_tokens'],1024)
+            schema=final.call_args.kwargs['extra_body']['structured_outputs']['json']['properties']['probabilities']
             self.assertEqual(set(schema['required']),{'e1d1','e1f1'})
+            self.assertIn('</think>',final.call_args.kwargs['prompt'])
+            self.assertNotEqual(first.call_args.kwargs['seed'],final.call_args.kwargs['seed'])
             self.assertEqual(result.output_text,'f6g7')
             req['instructions']='Choose the best legal move.'
             await c.create(**req)
-            self.assertNotIn('response_format',create.call_args.kwargs)
+            self.assertEqual(final.call_args.kwargs['max_tokens'],128)
+            self.assertNotIn('structured_outputs',final.call_args.kwargs['extra_body'])
+            self.assertGreater(c.token_reservation(req),4354)
         asyncio.run(check())
-
 
 if __name__=='__main__': unittest.main()
