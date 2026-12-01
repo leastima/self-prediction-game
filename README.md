@@ -2,6 +2,10 @@
 
 Predict a model's future chess-action distributions, then compare them with independently sampled behavior. The current smoke experiment uses **Qwen3-8B for both prediction and execution**, with one fixed reasoning configuration. It does not compare reasoning budgets.
 
+## Completed smoke test
+
+The [2026-12-01 Qwen3-8B run](results/qwen8b_smoke_20261201/README.md) completed on one L40S GPU in 28m37s, with 21 calls and 156,327 tokens. The workflow ran end to end, but only 2/6 trajectories completed both own actions; 9/18 action calls were truncated. The report includes these failures, probability-normalization issues and tree-coverage limits.
+
 ## Protocol
 
 1. Restore the board and observed move history (`CASE` in `tree_core.py`).

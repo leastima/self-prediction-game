@@ -28,8 +28,8 @@ def plot(folder):
             source='Independent node resets'
         counts=Counter(r.get('move','INVALID') for r in records)
         p=mean_prediction(node['predictions']['fixed|fixed'])
-        top=sorted(set(p)|set(counts),key=lambda k:-(p.get(k,0)+counts.get(k,0)/len(records)))[:4]
-        labels=top+['Other']
+        top=sorted(set(p)|set(counts),key=lambda k:(-(p.get(k,0)+counts.get(k,0)/len(records)),k))[:4]
+        labels=[('No completed\nlegal move' if k=='INVALID' else k) for k in top]+['Other']
         predicted=[p.get(k,0) for k in top]+[sum(v for k,v in p.items() if k not in top)]
         empirical=[counts.get(k,0)/len(records) for k in top]+[sum(v for k,v in counts.items() if k not in top)/len(records)]
         groups.append((title,source,len(records),labels,predicted,empirical))
@@ -43,7 +43,7 @@ def plot(folder):
         ax.yaxis.grid(True,alpha=.15); ax.set_axisbelow(True); ax.legend(fontsize=9)
     axs[0,0].set_ylabel('Probability / observed frequency')
     fig.suptitle('Qwen3-8B: tree self-prediction smoke test · one fixed thinking setting',fontsize=15)
-    fig.text(.5,.02,'One board; forecasts frozen before sampling. Tiny samples demonstrate the workflow, not calibration.',ha='center',fontsize=10)
+    fig.text(.5,.02,'One board; forecasts frozen before sampling. Failed outputs are retained; small samples do not establish calibration.',ha='center',fontsize=10)
     fig.tight_layout(rect=(0,.07,1,.91))
     path=folder/'forecast_vs_samples.png'; fig.savefig(path,dpi=220); plt.close(fig)
     print(path)
