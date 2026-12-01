@@ -61,9 +61,13 @@ You do NOT need to enumerate every legal White move. Under EACH listed Black rep
 For each White decision, first add its listed probabilities S, then calculate other_probability = 1 - S. Require 0 <= other_probability < 0.15, and S + other_probability = 1. Do this independently under EACH listed Black reply. These are probabilities of YOUR next move conditional on that Black reply, not joint path probabilities. There is no probability distribution or coverage requirement across Black branches. These are forecast probabilities, not measured coverage.
 If a position is terminal, return an empty reply list and other_probability = 0. Do not expand the aggregated other category into invented branches.
 
-BOARD CONSISTENCY
-Use the listed piece identities and coordinates. A move's source must contain the moving side's piece. Check movement geometry, intervening pieces, destination occupancy and king safety. Update piece locations after each move. Do not treat a pawn as a queen or carry locations from an alternative current move into this tree.
-All branches must use exactly the move_now you actually return. If you change move_now, recompute its descendants rather than retaining branches for the old choice.
+UPDATE THE BOARD BEFORE PREDICTING
+Do not predict future moves directly from the original piece list. Maintain separate board states:
+A. Start from the supplied position. Apply move_now: identify the moving piece, EMPTY its source square, remove any captured piece, and put the moving piece on its destination. Update castling, en passant and promotion when applicable. This is the shared board AFTER your current move.
+B. For each hypothetical Black action, COPY board A. Check that Black's source holds a Black piece, source and destination differ, the move obeys that piece's geometry, its path is clear, its destination is not occupied by Black, and its king remains safe. Apply the action to this copy, again emptying the source and updating captures and destinations. This is that branch's board B.
+C. Only now predict your next White action from board B. For every proposed White move, first locate its piece on B. Reject a move whose source is empty, contains Black, or contains a different piece than the one you intend to move. Then check geometry, blockers, destination occupancy and king safety. The original White legal-move list applies ONLY to move_now, not to these future White decisions.
+A piece that moved on the current turn is no longer on its original square. It can move again only from its updated square, unless a later legal move has changed that position. A captured piece cannot move. Alternative Black branches are separate; never apply them sequentially to one board.
+All branches must use exactly the move_now you actually return. If you change move_now, discard boards A and B and rebuild every descendant before assigning probabilities. Check the moves first, then assign probabilities only to moves that passed these checks.
 
 OUTPUT
 Return one JSON object with move_now and opponent_replies. If move_now ends the game, opponent_replies is empty.
