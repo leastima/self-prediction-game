@@ -125,8 +125,15 @@ class Calls:
             rec = dict(id=ident, state='started', request=req, request_hash=digest(req), meta=meta,
                        reservation=reservation, started=time.time())
             save(path, rec)
+            phase_records = {}
+            def record_phase(name, payload):
+                phase_records[name] = payload
+                save(self.out/'phases'/f'{ident}_{name}.json', payload)
             try:
-                response = await self.client.responses.create(**req)
+                runtime_req = dict(req)
+                if hasattr(self.client, 'token_reservation'):
+                    runtime_req['_phase_recorder'] = record_phase
+                response = await self.client.responses.create(**runtime_req)
                 raw = response.model_dump(mode='json')
                 if not raw.get('usage'): raise RuntimeError('Missing usage')
                 rec.update(state='completed', status=raw['status'], text=response.output_text,
@@ -138,6 +145,10 @@ class Calls:
                 return rec
             except BaseException as exc:
                 rec.update(state='unsettled', error_type=type(exc).__name__)
+                if phase_records:
+                    rec['completed_phases'] = list(phase_records)
+                    rec['partial_usage'] = {k:sum(v['usage'][k] for v in phase_records.values())
+                                            for k in ('prompt_tokens','completion_tokens','total_tokens')}
                 save(path, rec); self.halted = True
                 raise
 

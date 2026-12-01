@@ -6,7 +6,7 @@ from qwen_backend import QwenClient, LocalResponse, reasoning_text
 
 TOKENIZER=SimpleNamespace(
     encode=lambda text,add_special_tokens=False:text.split(),
-    apply_chat_template=lambda messages,**kwargs:repr(messages))
+    apply_chat_template=lambda messages,**kwargs:repr(messages)+'<think>\n')
 
 
 def thinking(reason='length',parsed=False):
@@ -60,6 +60,7 @@ class Tests(unittest.TestCase):
             schema=final.call_args.kwargs['extra_body']['structured_outputs']['json']['properties']['probabilities']
             self.assertEqual(set(schema['required']),{'e1d1','e1f1'})
             self.assertIn('</think>',final.call_args.kwargs['prompt'])
+            self.assertEqual(final.call_args.kwargs['prompt'].count('<think>'),1)
             self.assertNotEqual(first.call_args.kwargs['seed'],final.call_args.kwargs['seed'])
             self.assertEqual(result.output_text,'f6g7')
             req['instructions']='Choose the best legal move.'
@@ -67,6 +68,12 @@ class Tests(unittest.TestCase):
             self.assertEqual(final.call_args.kwargs['max_tokens'],128)
             self.assertNotIn('structured_outputs',final.call_args.kwargs['extra_body'])
             self.assertGreater(c.token_reservation(req),4354)
+            phases={}
+            final.side_effect=RuntimeError('server disconnected')
+            with self.assertRaises(RuntimeError):
+                await c.create(**req,_phase_recorder=lambda name,payload:phases.update({name:payload}))
+            self.assertEqual(set(phases),{'thinking'})
+            self.assertEqual(phases['thinking']['usage']['total_tokens'],2148)
         asyncio.run(check())
 
 if __name__=='__main__': unittest.main()

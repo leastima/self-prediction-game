@@ -76,6 +76,12 @@ class QwenClient:
         assert req['_backend'] == self.request_identity
         assert req['max_output_tokens'] == self.request_identity['max_tokens']
         messages = [dict(role='system',content=req['instructions']),dict(role='user',content=req['input'])]
+        # The checkpoint's template strips assistant thinking blocks. Build its native
+        # generation prefix first instead of using continue_final_message on such a block.
+        prefix = self.tokenizer.apply_chat_template(messages, tokenize=False,
+                                                   add_generation_prompt=True, enable_thinking=True)
+        if not prefix.rstrip().endswith('<think>'):
+            raise ValueError('Unexpected Qwen thinking generation prefix')
         def seed(phase):
             return int(hashlib.sha256((req['_sample_id']+':'+phase).encode()).hexdigest()[:8],16)
         response = await self.client.chat.completions.create(
@@ -83,12 +89,13 @@ class QwenClient:
             max_tokens=self.thinking_cap, seed=seed('thinking'),
             extra_body=dict(top_k=20, chat_template_kwargs=dict(enable_thinking=True)))
         thinking = response.model_dump(mode='json')
+        if '_phase_recorder' in req:
+            req['_phase_recorder']('thinking',thinking)
         if thinking['choices'][0]['finish_reason'] not in ('stop','length'):
             raise ValueError('Unexpected thinking termination')
         thought = reasoning_text(thinking['choices'][0]['message'])
         # Qwen's explicit thinking-budget handoff: planned decoding, not a retry.
-        messages.append(dict(role='assistant', content=f'<think>\n{thought}\n</think>\n\n'))
-        prompt = self.tokenizer.apply_chat_template(messages,tokenize=False,continue_final_message=True)
+        prompt = prefix + thought + '\n</think>\n\n'
         extra = dict(top_k=20)
         forecast = req['instructions'].startswith('Forecast your own')
         if forecast:
@@ -102,7 +109,10 @@ class QwenClient:
             model=req['model'], prompt=prompt, temperature=0.6, top_p=0.95,
             max_tokens=self.request_identity['forecast_answer_cap' if forecast else 'action_answer_cap'],
             seed=seed('answer'), stop=['<|im_end|>','<|endoftext|>'], extra_body=extra)
-        return LocalResponse(thinking, answer.model_dump(mode='json'), self.tokenizer)
+        answer = answer.model_dump(mode='json')
+        if '_phase_recorder' in req:
+            req['_phase_recorder']('answer',answer)
+        return LocalResponse(thinking, answer, self.tokenizer)
 
     async def close(self):
         await self.client.close()
