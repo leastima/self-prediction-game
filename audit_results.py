@@ -39,8 +39,9 @@ def audit(folder):
                'Valid-only metrics are conditional diagnostics and must not replace the reported failure rate.',
                'A flat forecast can have many tied top actions; top-1 agreement then depends on the fixed tie-break rule.',
                'Path scores at h=2 include coarse UNEXPANDED categories and are not full-tree accuracy.'])
-    if (folder/'calls').exists():
-        calls=[json.loads(p.read_text()) for p in (folder/'calls').glob('*.json')]
+    if (folder/'calls').exists() or (folder/'call_diagnostics.json').exists():
+        calls=([json.loads(p.read_text()) for p in (folder/'calls').glob('*.json')]
+               if (folder/'calls').exists() else json.loads((folder/'call_diagnostics.json').read_text()))
         completed=[r for r in calls if r['state']=='completed']
         result['call_states']=dict(Counter(r['state'] for r in calls))
         result['finish_statuses']=dict(Counter(r['status'] for r in completed))
