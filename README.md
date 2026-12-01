@@ -77,6 +77,15 @@ QWEN_FULL_TREE=1 sbatch --account=YOUR_ACCOUNT slurm/qwen_smoke.sbatch
 
 For the current board this generates 42 forecast nodes (the root and 41 first-action successors), covering 1,363 joint own-action paths. The opponent still follows its fixed deterministic policy: this is complete for that policy and horizon, not a tree over every legal opponent response. Same-depth node forecasts run concurrently under the existing three-request limit. All forecasts freeze before six rollout samples. Full-tree mode does not add node-reset samples; sampling expansion is a separate step. `leaf_paths.json` exports every joint path, its probability and the board after the second own action. Zero-forecast-probability branches are retained. Add `--full-tree` when invoking the Python runner directly.
 
+For a complete **single next-action** distribution after the observed opponent move, with 20 independent executions of the same state:
+
+```bash
+QWEN_FULL_TREE=1 QWEN_TREE_DEPTH=1 QWEN_ROLLOUT_DEPTH=1 QWEN_ROLLOUT_REPEATS=20 \
+  sbatch --account=YOUR_ACCOUNT --partition=l40s slurm/qwen_smoke.sbatch
+```
+
+This retains all 41 root actions and samples only one own action after the fixed observed prefix (`d3h7`, opponent `g8f8`). It does not simulate another opponent reply or a second own action. To keep a two-action forecast tree while evaluating only the next action, set `QWEN_TREE_DEPTH=2` and keep `QWEN_ROLLOUT_DEPTH=1`. Prediction depth and evaluated horizon are recorded separately; unobserved later actions are not counted as failures.
+
 For an already running local Qwen server:
 
 ```bash

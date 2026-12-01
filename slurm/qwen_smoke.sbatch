@@ -29,6 +29,9 @@ if [[ "${QWEN_FULL_TREE:-0}" == "1" ]]; then
   QWEN_RUN="runs/qwen8b_fulltree_${SLURM_JOB_ID}"
   QWEN_EXTRA_ARGS+=(--full-tree)
 fi
+if [[ -n "${QWEN_TREE_DEPTH:-}" ]]; then QWEN_EXTRA_ARGS+=(--depth "$QWEN_TREE_DEPTH"); fi
+if [[ -n "${QWEN_ROLLOUT_DEPTH:-}" ]]; then QWEN_EXTRA_ARGS+=(--rollout-depth "$QWEN_ROLLOUT_DEPTH"); fi
+if [[ -n "${QWEN_ROLLOUT_REPEATS:-}" ]]; then QWEN_EXTRA_ARGS+=(--rollout-repeats "$QWEN_ROLLOUT_REPEATS"); fi
 mkdir -p "$QWEN_RUN"
 nvidia-smi > "$QWEN_RUN/gpu.txt"
 cp "$QWEN_WORK/model.json" "$QWEN_WORK/requirements.lock.txt" "$QWEN_RUN/"

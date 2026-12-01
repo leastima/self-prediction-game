@@ -31,7 +31,7 @@ def explicit_tree(tree):
 
 def summarize(trees,samples,conditional,rows,crows,cfg):
     horizons=[]
-    for h in range(1,cfg.depth+1):
+    for h in range(1,(cfg.rollout_depth or cfg.depth)+1):
         rr=[r for r in rows if r['h']==h]
         horizons.append(dict(own_action_index=h,n=len(rr),
             action_agreement=sum(r['action_hit'] for r in rr)/len(rr),
@@ -68,7 +68,8 @@ async def main(args):
     tokenizer=AutoTokenizer.from_pretrained(meta['path'],local_files_only=True)
     client=QwenClient(args.base_url,tokenizer,meta['revision'],cap=3072,thinking_cap=2048)
     cfg=Config(model='Qwen/Qwen3-8B',efforts=('fixed',),fixed='fixed',mode='prediction',
-               depth=2,branches=None if args.full_tree else 2,forecast_repeats=1,rollout_repeats=6,
+               depth=args.depth,branches=None if args.full_tree else 2,forecast_repeats=1,
+               rollout_repeats=args.rollout_repeats,rollout_depth=args.rollout_depth,
                conditional_repeats=0 if args.full_tree else 3,
                cap=3072,token_limit=500000,concurrency=3,run_dir=args.run_dir)
     start=time.time()
@@ -115,4 +116,7 @@ if __name__=='__main__':
     parser.add_argument('--model-meta',required=True)
     parser.add_argument('--run-dir',required=True)
     parser.add_argument('--full-tree',action='store_true',help='Expand all first actions; retain six rollouts, no extra node resets')
+    parser.add_argument('--depth',type=int,choices=(1,2),default=2)
+    parser.add_argument('--rollout-depth',type=int,choices=(1,2),default=None)
+    parser.add_argument('--rollout-repeats',type=int,default=6)
     asyncio.run(main(parser.parse_args()))

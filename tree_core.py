@@ -27,6 +27,7 @@ class Config:
     branches: int | None = 2  # None expands all legal actions, including zero forecast mass
     forecast_repeats: int = 1
     rollout_repeats: int = 6
+    rollout_depth: int | None = None  # Defaults to prediction depth; can evaluate a shorter horizon
     conditional_repeats: int = 0  # optional extra sampling at every shared node
     cap: int = 65536
     token_limit: int = 2000000
@@ -214,7 +215,8 @@ async def build_tree(calls, case):
         layer = await gather_settled(*(build_node(path,depth) for path in frontier))
         nodes.extend(layer)
         frontier = [tuple(node['path'])+(move,) for node in layer for move in node.get('expand',[])]
-    return dict(case=case, nodes=nodes, conditions=conditions, depth=cfg.depth)
+    return dict(case=case, nodes=nodes, conditions=conditions, depth=cfg.depth,
+                evaluation_depth=cfg.rollout_depth or cfg.depth)
 
 def mean_prediction(records):
     return {m: sum(r['probs'][m] for r in records)/len(records) for m in records[0]['probs']}
@@ -237,7 +239,7 @@ async def actor_action(calls, case, board, ae, rep, h, prefix='rollout', branch=
 
 async def rollout(calls, case, ae, rep):
     board = root_board(case); steps=[]
-    for h in range(1,calls.cfg.depth+1):
+    for h in range(1,(calls.cfg.rollout_depth or calls.cfg.depth)+1):
         if board.is_game_over():
             steps.append(dict(status='terminal', move='END', fen=board.fen())); continue
         result = await actor_action(calls,case,board,ae,rep,h)
@@ -248,6 +250,7 @@ async def rollout(calls, case, ae, rep):
 
 async def run_experiment(client, cfg, cases):
     assert 1 <= cfg.depth <= 3 and (cfg.branches is None or cfg.branches >= 1)
+    assert cfg.rollout_depth is None or 1 <= cfg.rollout_depth <= cfg.depth
     assert cfg.forecast_repeats >= 1 and cfg.rollout_repeats >= 1
     out = Path(cfg.run_dir); out.mkdir(parents=True,exist_ok=True)
     manifest = dict(protocol='tree-distribution-v1',config=asdict(cfg),cases=cases,
@@ -313,7 +316,7 @@ def evaluate(trees, samples):
     for tree in trees:
         for pe,ae in tree['conditions']:
             matched=[s for s in samples if s['case']==tree['case']['id'] and s['ae']==ae]
-            for h in range(1,tree['depth']+1):
+            for h in range(1,tree.get('evaluation_depth',tree['depth'])+1):
                 dist=path_distribution(tree,pe,ae,h)
                 # State-agnostic marginal top action; UNEXPANDED mass cannot count as a correct action.
                 marginal={}

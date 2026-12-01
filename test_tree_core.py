@@ -117,4 +117,19 @@ class Tests(unittest.TestCase):
             asyncio.run(run_experiment(client,cfg,[CASE]))
             self.assertEqual(client.count,before)
 
+    def test_twenty_single_actions_do_not_score_an_unobserved_second_action(self):
+        for prediction_depth in (1,2):
+            with self.subTest(prediction_depth=prediction_depth), tempfile.TemporaryDirectory() as folder:
+                cfg=Config(run_dir=folder,efforts=('low',),fixed='low',mode='prediction',
+                           depth=prediction_depth,branches=None,rollout_depth=1,rollout_repeats=20,
+                           conditional_repeats=0,token_limit=1000000,concurrency=3)
+                trees,samples,_=asyncio.run(run_experiment(FakeClient(folder),cfg,[CASE]))
+                self.assertEqual(len(samples),20)
+                self.assertTrue(all(len(s['steps'])==1 for s in samples))
+                self.assertEqual(len({s['steps'][0]['call_id'] for s in samples}),20)
+                rows=evaluate(trees,samples)
+                self.assertEqual(len(rows),20)
+                self.assertEqual({r['h'] for r in rows},{1})
+                self.assertTrue(all(r['covered'] for r in rows))
+
 if __name__=='__main__': unittest.main()

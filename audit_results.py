@@ -33,7 +33,7 @@ def audit(folder):
     result=dict(
         rollout_step_statuses=dict(Counter(s['status'] for r in rollouts for s in r['steps'])),
         conditional_statuses=dict(Counter(r['status'] for group in conditional for r in group['records'])),
-        complete_legal_trajectories=sum(len(r['steps'])==trees[0]['depth'] and all(s['status'] in ('ok','terminal') for s in r['steps']) for r in rollouts),
+        complete_legal_trajectories=sum(len(r['steps'])==trees[0].get('evaluation_depth',trees[0]['depth']) and all(s['status'] in ('ok','terminal') for s in r['steps']) for r in rollouts),
         forecast_normalization_and_ties=forecasts,valid_action_only_metrics=valid_only,
         notes=['All-attempt metrics remain in summary.json. Invalid or truncated samples are retained there.',
                'Valid-only metrics are conditional diagnostics and must not replace the reported failure rate.',
