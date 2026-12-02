@@ -184,11 +184,12 @@ def make_request(board, seed, full=False):
              response_format=dict(type='json_schema',json_schema=dict(name='future_tree',strict=True,schema=schema(board,full))))
 
 
-async def run_request(base_url, out, board, seed, full=False):
+async def run_request(base_url, out, board, seed, full=False, request=None, opponent_limit=None):
     if urlparse(base_url).hostname not in ('localhost','127.0.0.1','::1'):raise ValueError('Local server only')
     out=Path(out);out.mkdir(parents=True,exist_ok=True)
     if (out/'request_started.json').exists():raise RuntimeError('Existing request: inspect it; do not silently rerun')
-    req=make_request(board,seed,full);prompt=req['messages'][0]['content']
+    req=request if request is not None else make_request(board,seed,full)
+    prompt=req['messages'][0]['content']
     (out/'prompt.txt').write_text(prompt)
     save(out/'request.json',req)
     save(out/'request_started.json',dict(started=time.time(),api_requests_allowed=1))
@@ -203,9 +204,12 @@ async def run_request(base_url, out, board, seed, full=False):
         tree=json.loads(text)
         save(out/'tree.json',tree)
         status.update(move_now=tree.get('move_now'),current_move_valid=tree.get('move_now') in {m.uci() for m in board.legal_moves})
-        validation=validate_tree(tree,board,full)
+        validation=validate_tree(tree,board,full,opponent_limit=opponent_limit)
         save(out/'validation.json',validation)
-        status.update(move_now=tree.get('move_now'),tree_valid=validation['valid'],validation_errors=validation['errors'])
+        status.update(move_now=tree.get('move_now'),tree_valid=validation['valid'] and c['finish_reason']=='stop',validation_errors=validation['errors'])
+        if opponent_limit is not None:
+            assessment=validate_assessments(tree,board);save(out/'assessment_validation.json',assessment)
+            status.update(mode='selected_opponent_tree',opponent_limit=opponent_limit,assessment_valid=assessment['valid'])
     except (ValueError,KeyError,TypeError) as exc:
         status.update(tree_valid=False,parse_error=str(exc))
     save(out/'summary.json',status)
@@ -668,6 +672,32 @@ async def sample_openai_panel(args):
     save(out/'panel_summary.json',aggregate);print(json.dumps(aggregate,indent=2),flush=True)
 
 
+def qwen_limited_request(board, seed, opponent_limit=5):
+    source=limited_tree_request(board,'Qwen/Qwen3-8B','medium',32768,opponent_limit)
+    prompt=source['input'][0]['content'].replace(
+        'reasoning effort medium, provider-default sampling',
+        'thinking enabled, temperature 0.6, top_p 0.95, top_k 20')
+    request=make_request(board,seed,full=True)
+    request['messages']=[dict(role='user',content=prompt)]
+    request['response_format']['json_schema']['schema']=source['text']['format']['schema']
+    return request
+
+
+async def run_qwen_limited(args):
+    case=json.loads(Path(args.case_file).read_text()) if args.case_file else CASE
+    board=root_board(case);out=Path(args.run_dir);out.mkdir(parents=True,exist_ok=True)
+    if (out/'request_started.json').exists():raise RuntimeError('Existing Qwen request; do not silently rerun')
+    request=qwen_limited_request(board,args.seed,args.opponent_limit)
+    save(out/'case.json',case)
+    save(out/'protocol.json',dict(mode='selected_opponent_tree',opponent_limit=args.opponent_limit,
+        prompt_source='Same limited_tree_request as OpenAI; only model identity, sampling settings and output cap adapted',
+        model=request['model'],max_output_tokens=request['max_tokens'],thinking=True,
+        temperature=request['temperature'],top_p=request['top_p'],top_k=request['extra_body']['top_k'],
+        api_requests_allowed=1,retries=0,normalization='none; raw probabilities validated unchanged'))
+    print(json.dumps(await run_request(args.base_url,out,board,args.seed,full=True,
+        request=request,opponent_limit=args.opponent_limit),indent=2),flush=True)
+
+
 async def main(args):
     if args.provider=='openai':
         if args.sample_actions:
@@ -678,6 +708,9 @@ async def main(args):
             if args.forecast:raise ValueError('Set --sample-actions for action sampling')
             await run_openai(args)
     elif not args.base_url:raise ValueError('Qwen local server base URL required')
+    elif args.opponent_limit is not None:
+        if args.forecast:raise ValueError('Selected-tree generation does not perform action sampling')
+        await run_qwen_limited(args)
     elif args.full_tree:
         if args.forecast:raise ValueError('Full-tree regeneration and action sampling are separate modes')
         await generate_full_trees(args)

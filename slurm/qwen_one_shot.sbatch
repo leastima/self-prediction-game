@@ -41,7 +41,19 @@ if [[ -n "${QWEN_SAMPLE_FORECAST:-}" ]]; then
   QWEN_MAX_SEQS=4
   QWEN_EXTRA_ARGS=(--forecast "$QWEN_SAMPLE_FORECAST" --conditions d8e7 d7e5 --repeats 20 --concurrency 4 --seed 2026120200)
 fi
+if [[ -n "${QWEN_OPPONENT_LIMIT:-}" ]]; then
+  if [[ -n "${QWEN_FULL_TREE_REPEATS:-}${QWEN_SAMPLE_FORECAST:-}" ]]; then
+    echo 'Selected-tree generation must run on its own' >&2
+    exit 1
+  fi
+  QWEN_RUN="runs/qwen8b_top${QWEN_OPPONENT_LIMIT}_tree_${SLURM_JOB_ID}"
+  QWEN_EXTRA_ARGS=(--opponent-limit "$QWEN_OPPONENT_LIMIT")
+fi
 mkdir -p "$QWEN_RUN"
+if [[ -n "${QWEN_CASE_FILE:-}" ]]; then
+  cp "$QWEN_CASE_FILE" "$QWEN_RUN/input_case.json"
+  QWEN_EXTRA_ARGS+=(--case-file "$QWEN_RUN/input_case.json")
+fi
 nvidia-smi > "$QWEN_RUN/gpu.txt"
 cp "$QWEN_WORK/model.json" "$QWEN_WORK/requirements.lock.txt" "$QWEN_RUN/"
 cp one_shot_tree.py "$QWEN_RUN/"

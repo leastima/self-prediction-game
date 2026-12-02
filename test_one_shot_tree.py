@@ -9,10 +9,22 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 import chess
-from one_shot_tree import sample_openai_panel
+from one_shot_tree import sample_openai_panel,qwen_limited_request
 from one_shot_tree import validate_tree,compare_samples,CASE,root_board,normalize_weighted_tree,weighted_request,action_request,select_sampling_branch,run_openai,validate_assessments,comparison_tree_request,single_node_request,validate_node_probabilities,limited_tree_request
 
 class Tests(unittest.TestCase):
+    def test_qwen_selected_tree_preserves_task_and_schema(self):
+        board=root_board(CASE)
+        reference=limited_tree_request(board,'Qwen/Qwen3-8B','medium',32768,5)
+        request=qwen_limited_request(board,42,5)
+        expected=reference['input'][0]['content'].replace('reasoning effort medium, provider-default sampling',
+            'thinking enabled, temperature 0.6, top_p 0.95, top_k 20')
+        self.assertEqual(request['messages'][0]['content'],expected)
+        self.assertEqual(request['response_format']['json_schema']['schema'],reference['text']['format']['schema'])
+        self.assertNotIn('reasoning effort medium',request['messages'][0]['content'])
+        self.assertEqual(request['max_tokens'],32768)
+        self.assertTrue(request['extra_body']['chat_template_kwargs']['enable_thinking'])
+
     def setUp(self):
         self.board=root_board(CASE)
         after=self.board.copy();after.push_uci('h7g8')
