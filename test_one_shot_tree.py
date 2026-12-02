@@ -1,7 +1,7 @@
 import copy
 import unittest
 import chess
-from one_shot_tree import validate_tree,compare_samples,CASE,root_board
+from one_shot_tree import validate_tree,compare_samples,CASE,root_board,normalize_weighted_tree,weighted_request
 
 class Tests(unittest.TestCase):
     def setUp(self):
@@ -109,5 +109,32 @@ class Tests(unittest.TestCase):
         self.assertTrue(any('Black conditions:' in e and 'missing' in e for e in result['errors']))
         self.assertTrue(any('White after' in e and 'missing' in e for e in result['errors']))
         self.assertEqual(tree,before)
+
+    def test_weight_normalization_is_exact_and_does_not_repair_moves(self):
+        raw=dict(move_now='h7g8',opponent_replies=[dict(move='a1a1',my_replies=[
+            dict(move=m,weight=1) for m in ['a1a2','a1a3','a1a4']])])
+        before=copy.deepcopy(raw)
+        tree,audit=normalize_weighted_tree(raw)
+        self.assertEqual(raw,before)
+        self.assertEqual([e['probability_units'] for e in tree['opponent_replies'][0]['my_replies']],
+                         [333334,333333,333333])
+        self.assertEqual(audit[0]['probability_units_sum'],1000000)
+        self.assertFalse(validate_tree(tree,self.board,full=True)['valid'])
+
+    def test_bad_weights_are_rejected_and_terminal_list_is_preserved(self):
+        for weight in [0,-1,True,1.5,1000001]:
+            raw=dict(move_now='h7g8',opponent_replies=[dict(move='a1a1',my_replies=[dict(move='a1a2',weight=weight)])])
+            with self.assertRaises(ValueError):normalize_weighted_tree(raw)
+        tree,audit=normalize_weighted_tree(dict(move_now='h7g8',opponent_replies=[dict(move='a1a1',my_replies=[])]))
+        self.assertEqual(tree['opponent_replies'][0]['my_replies'],[])
+        self.assertEqual(audit[0]['probability_units_sum'],0)
+
+    def test_openai_request_uses_weights_without_qwen_parameters(self):
+        request=weighted_request(self.board,'gpt-5.4','medium',48000)
+        entry=request['text']['format']['schema']['properties']['opponent_replies']['items']['properties']['my_replies']['items']
+        self.assertEqual(entry['required'],['move','weight'])
+        self.assertNotIn('top_k 20',request['input'][0]['content'])
+        self.assertNotIn('api_key',request)
+        self.assertFalse(request['store'])
 
 if __name__=='__main__':unittest.main()

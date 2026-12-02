@@ -64,7 +64,21 @@ sbatch --account=YOUR_ACCOUNT slurm/qwen_one_shot.sbatch
 
 The script includes the documented `accept_cost` comment for batch execution. Resource requests still go through normal Slurm scheduling and billing checks. `qos_config load error` is a submission-service error; changing this model script does not repair the controller's configuration.
 
-## Outputs
+## OpenAI single-request smoke test
+
+The OpenAI mode sends one full-tree request to the official OpenAI endpoint using GPT-5.4 at medium reasoning effort. Store the API key outside this repository at `~/.config/self-prediction-game/openai_api_key`, with directory permissions 700 and file permissions 600. The client reads it directly; authentication is not included in saved requests or logs.
+
+```bash
+python one_shot_tree.py --provider openai --run-dir runs/openai_one_shot
+# On Skipjack, with QWEN_WORK pointing to the existing Python environment:
+sbatch --account=YOUR_ACCOUNT slurm/openai_one_shot.sbatch
+```
+
+This CPU-only launcher does not load Qwen or request a GPU. The output limit is 48,000 tokens, including reasoning and JSON. This is a pipeline smoke test, not a matched-budget comparison with Qwen.
+
+The model returns nonnegative integer action weights. The application converts each White conditional distribution separately into exactly 1,000,000 probability units using largest remainders. `raw_weights.json` preserves the model's output and `normalization.json` records the conversion. Thus 100% probability sums are guaranteed by the application, not evidence of model arithmetic accuracy. Missing, duplicated or illegal moves are never filled or removed, and still fail independent chess validation. No action sampling is performed.
+
+## Saved files
 
 Saved locally under `runs/` (excluded from Git):
 

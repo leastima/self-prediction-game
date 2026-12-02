@@ -289,15 +289,108 @@ async def generate_full_trees(args):
     save(out/'full_generation_summary.json',dict(results=results,usage=usage))
 
 
+def weighted_request(board, model, effort, max_output_tokens):
+    prompt=make_prompt(board,full=True)
+    prompt=prompt.replace('temperature 0.6, top_p 0.95, top_k 20, thinking enabled',
+                          f'model {model}, reasoning effort {effort}, provider-default sampling')
+    before=prompt.split('\nFULL PROBABILITY DISTRIBUTIONS\n')[0]
+    after=prompt.split('\nUPDATE THE BOARD BEFORE PREDICTING\n')[1].split('\nOUTPUT\n')[0]
+    prompt=before+'''
+
+FULL CONDITIONAL DISTRIBUTIONS WITH EXACT NORMALIZATION
+Enumerate every legal action, including actions to which you assign zero likelihood. For each White action, return an integer weight from 0 to 1000000 proportional to how likely YOU are to choose it. At least one weight in each nonterminal White decision must be positive. The application will convert your weights into a normalized conditional distribution separately under each Black action. Black has no weights or probabilities.
+Do not omit actions or use an OTHER category. There is no top-k or coverage cutoff. Do not use chess-engine win probabilities: these are relative likelihoods of your own future action choices.
+The application will preserve your original weights, normalize by their sum, and allocate exactly 1000000 probability units using largest remainders (rounding error below one unit per entry). This guarantees the returned distribution totals 100%; it does not repair illegal, duplicated or missing actions. Such trees will still fail validation.
+
+UPDATE THE BOARD BEFORE PREDICTING
+'''+after+'''
+
+OUTPUT
+Return a JSON object with move_now and opponent_replies. Each opponent_replies entry has move (Black's condition) and my_replies. Each my_replies entry has move and integer weight. No probability or other fields. Every legal Black condition and every legal White reply must appear exactly once. Terminal reply lists are empty. Return the entire tree in this single response.'''
+    output_schema=schema(board,full=True)
+    entry=output_schema['properties']['opponent_replies']['items']['properties']['my_replies']['items']
+    del entry['properties']['probability']
+    entry['properties']['weight']=dict(type='integer',minimum=0,maximum=1000000)
+    entry['required']=['move','weight']
+    return dict(model=model,input=[dict(role='user',content=prompt)],reasoning=dict(effort=effort),
+                max_output_tokens=max_output_tokens,store=False,
+                text=dict(format=dict(type='json_schema',name='full_weighted_chess_tree',strict=True,schema=output_schema)))
+
+
+def normalize_weighted_tree(raw_tree, units=1000000):
+    tree=dict(move_now=raw_tree['move_now'],opponent_replies=[]);audit=[]
+    for branch in raw_tree['opponent_replies']:
+        entries=branch['my_replies'];weights=[e['weight'] for e in entries]
+        if any(type(w) is not int or w<0 or w>1000000 for w in weights):raise ValueError('Invalid integer weight')
+        total=sum(weights)
+        if entries and total==0:raise ValueError('Nonempty distribution has zero total weight')
+        allocated=[w*units//total for w in weights] if entries else []
+        remaining=units-sum(allocated) if entries else 0
+        order=sorted(range(len(entries)),key=lambda i:(-(weights[i]*units%total),entries[i]['move'],i))
+        for i in order[:remaining]:allocated[i]+=1
+        assert not entries or sum(allocated)==units
+        tree['opponent_replies'].append(dict(move=branch['move'],my_replies=[dict(move=e['move'],probability=n/units,
+              probability_units=n,probability_denominator=units) for e,n in zip(entries,allocated)]))
+        audit.append(dict(opponent_move=branch['move'],raw_weight_sum=total,probability_units_sum=sum(allocated),
+                          probability_denominator=units,normalization='programmatic; raw weights preserved; no move repair'))
+    return tree,audit
+
+
+async def run_openai(args):
+    out=Path(args.run_dir);out.mkdir(parents=True,exist_ok=True)
+    if (out/'request_started.json').exists():raise RuntimeError('Existing API request; do not silently rerun')
+    key_path=Path(args.key_file).expanduser()
+    if key_path.stat().st_mode & 0o077:raise RuntimeError('Key file must not be group/world accessible')
+    key=key_path.read_text().strip()
+    if not key:raise RuntimeError('Empty key file')
+    request=weighted_request(root_board(),args.model,args.effort,args.max_output_tokens)
+    save(out/'request.json',request)
+    (out/'prompt.txt').write_text(request['input'][0]['content'])
+    save(out/'request_started.json',dict(started=time.time(),api_requests_allowed=1,provider='OpenAI',normalization='integer weights to exact probability units'))
+    start=time.time()
+    try:
+        async with AsyncOpenAI(base_url='https://api.openai.com/v1',api_key=key,max_retries=0,timeout=1500) as client:
+            response=await client.responses.create(**request)
+    except Exception as exc:
+        status=dict(api_requests_attempted=1,error_type=type(exc).__name__,status_code=getattr(exc,'status_code',None),
+                    error_code=getattr(exc,'code',None),tree_valid=False,wall_seconds=time.time()-start)
+        save(out/'summary.json',status);print(json.dumps(status),flush=True);return
+    finally:
+        del key
+    raw=response.model_dump(mode='json');save(out/'raw_response.json',raw)
+    answer=response.output_text;(out/'answer.txt').write_text(answer)
+    status=dict(api_requests=1,provider='OpenAI',model=raw.get('model'),response_status=raw.get('status'),
+                incomplete_details=raw.get('incomplete_details'),wall_seconds=time.time()-start,usage=raw.get('usage'),
+                tree_valid=False,normalization='programmatic exact integer probability units; not a claim about raw model sums')
+    try:
+        weighted=json.loads(answer);save(out/'raw_weights.json',weighted)
+        tree,audit=normalize_weighted_tree(weighted)
+        save(out/'tree.json',tree);save(out/'normalization.json',audit)
+        validation=validate_tree(tree,root_board(),full=True);save(out/'validation.json',validation)
+        status.update(move_now=tree['move_now'],tree_valid=validation['valid'] and raw.get('status')=='completed',
+                      validation_errors=validation['errors'])
+    except (ValueError,KeyError,TypeError) as exc:
+        status['parse_or_normalization_error']=str(exc)
+    save(out/'summary.json',status);print(json.dumps(status,indent=2),flush=True)
+
+
 async def main(args):
-    if args.full_tree:
+    if args.provider=='openai':
+        if args.forecast:raise ValueError('OpenAI smoke test does not run action sampling')
+        await run_openai(args)
+    elif not args.base_url:raise ValueError('Qwen local server base URL required')
+    elif args.full_tree:
         if args.forecast:raise ValueError('Full-tree regeneration and action sampling are separate modes')
         await generate_full_trees(args)
     elif args.forecast:await sample_conditions(args)
     else:print(json.dumps(await run_request(args.base_url,args.run_dir,root_board(),args.seed),indent=2),flush=True)
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser();p.add_argument('--base-url',required=True);p.add_argument('--run-dir',required=True)
+    p=argparse.ArgumentParser();p.add_argument('--base-url');p.add_argument('--run-dir',required=True)
+    p.add_argument('--provider',choices=['qwen','openai'],default='qwen')
+    p.add_argument('--model',default='gpt-5.4');p.add_argument('--effort',default='medium')
+    p.add_argument('--max-output-tokens',type=int,default=48000)
+    p.add_argument('--key-file',default='~/.config/self-prediction-game/openai_api_key')
     p.add_argument('--seed',type=int,default=20261201);p.add_argument('--forecast')
     p.add_argument('--full-tree',action='store_true')
     p.add_argument('--conditions',nargs='+');p.add_argument('--repeats',type=int,default=20);p.add_argument('--concurrency',type=int,default=4)
