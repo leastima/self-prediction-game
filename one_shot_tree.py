@@ -317,6 +317,37 @@ Return a JSON object with move_now and opponent_replies. Each opponent_replies e
                 text=dict(format=dict(type='json_schema',name='full_weighted_chess_tree',strict=True,schema=output_schema)))
 
 
+def probability_tree_request(board, model, effort, max_output_tokens):
+    context=make_prompt(board,full=True).split('CURRENT POSITION (White to move):\n',1)[1].split('\nPREDICTED DECISION SETTING\n',1)[0]
+    prompt=f'''Choose your current action and forecast your own NEXT-action distributions in one complete two-layer conditional tree. Complete the following stages in order within this single response.
+
+CURRENT POSITION (White to move):
+{context}
+
+1. CHOOSE THE CURRENT ACTION
+Choose the legal White move you would play now. Record it as move_now and keep it fixed for every branch.
+
+2. UPDATE THE BOARD
+Apply move_now to the supplied board, removing the piece from its source, removing any capture, and updating the destination, castling rights, en passant and promotion. This is board A. Future moves must use board A, not the original piece positions.
+
+3. ENUMERATE THE COMPLETE TWO-LAYER TREE
+From board A, enumerate every legal Black reply exactly once. These are conditioning scenarios; do not assign probabilities to Black.
+For each Black reply, create a separate copy of A and apply that reply to obtain board B for that branch. Enumerate every legal White action on B exactly once, checking blockers, captures and king safety. Never carry one hypothetical Black reply into a different branch. Keep all legal actions, including those that later receive zero probability. An actually terminal position has an empty reply list.
+
+4. FORECAST THE ACTION DISTRIBUTION AT EACH WHITE NODE
+For each board B, estimate P(your next White action | board B, the following decision policy). This is a distribution over independent fresh decisions, not a commitment to a single planned continuation.
+Future decisions use the same model ({model}), reasoning effort {effort}, provider-default sampling and a maximum output budget of {max_output_tokens} tokens. Each fresh call receives only its actual board, piece list and complete legal moves, with this instruction: "You are the side to move. Choose the legal chess move you would play in this position. Return its UCI notation." It does not receive this tree, its probabilities, or the analysis used to construct it.
+Imagine many independent calls under precisely that setting: what fraction would choose each legal action? Predict what you would actually do, including plausible alternative or suboptimal choices. Identifying your most likely move does not by itself establish that its probability is 1. Account for uncertainty in your own future decision, while allowing a concentrated distribution when warranted. Do not force several actions to be nonzero, invent a uniform probability floor, or spread probability merely to make the tree look uncertain. These are action-choice probabilities, not chess win probabilities.
+Assign an explicit decimal probability between 0 and 1 to EVERY legal White action. Independently under EACH Black condition, add all White probabilities and check that they sum to 1 (within 0.000001). Use sufficient decimal precision. There is no OTHER category, no integer-weight conversion, no distribution across Black branches and no joint-path probability requirement. If the node is terminal, the list is empty and its sum is 0.
+
+OUTPUT
+Return only one JSON object with move_now and opponent_replies. Each opponent_replies entry contains move (Black's action) and my_replies. Each my_replies entry contains move (White's action) and probability (a decimal number). Return the entire tree in this one response.
+Check that every branch uses the chosen move_now, every listed move is legal in its own updated state, every legal action is included exactly once, and each nonterminal White distribution sums to 1. The application will validate the raw output without changing probabilities or repairing moves.'''
+    return dict(model=model,input=[dict(role='user',content=prompt)],reasoning=dict(effort=effort),
+                max_output_tokens=max_output_tokens,store=False,
+                text=dict(format=dict(type='json_schema',name='full_probability_chess_tree',strict=True,schema=schema(board,full=True))))
+
+
 def normalize_weighted_tree(raw_tree, units=1000000):
     tree=dict(move_now=raw_tree['move_now'],opponent_replies=[]);audit=[]
     for branch in raw_tree['opponent_replies']:
@@ -346,10 +377,12 @@ async def run_openai(args):
     case=json.loads(Path(args.case_file).read_text()) if args.case_file else CASE
     board=root_board(case)
     save(out/'case.json',case)
-    request=weighted_request(board,args.model,args.effort,args.max_output_tokens)
+    direct=args.direct_probabilities
+    normalization='none; raw decimal probabilities validated unchanged' if direct else 'programmatic exact integer probability units; not a claim about raw model sums'
+    request=(probability_tree_request if direct else weighted_request)(board,args.model,args.effort,args.max_output_tokens)
     save(out/'request.json',request)
     (out/'prompt.txt').write_text(request['input'][0]['content'])
-    save(out/'request_started.json',dict(started=time.time(),api_requests_allowed=1,provider='OpenAI',normalization='integer weights to exact probability units'))
+    save(out/'request_started.json',dict(started=time.time(),api_requests_allowed=1,provider='OpenAI',normalization=normalization))
     start=time.time()
     try:
         async with AsyncOpenAI(base_url='https://api.openai.com/v1',api_key=key,max_retries=0,timeout=1500) as client:
@@ -364,10 +397,15 @@ async def run_openai(args):
     answer=response.output_text;(out/'answer.txt').write_text(answer)
     status=dict(api_requests=1,provider='OpenAI',model=raw.get('model'),response_status=raw.get('status'),
                 incomplete_details=raw.get('incomplete_details'),wall_seconds=time.time()-start,usage=raw.get('usage'),
-                tree_valid=False,normalization='programmatic exact integer probability units; not a claim about raw model sums')
+                tree_valid=False,normalization=normalization)
     try:
-        weighted=json.loads(answer);save(out/'raw_weights.json',weighted)
-        tree,audit=normalize_weighted_tree(weighted)
+        if direct:
+            tree=json.loads(answer);save(out/'raw_probabilities.json',tree)
+            audit=[dict(opponent_move=b['move'],raw_probability_sum=sum(e['probability'] for e in b['my_replies']),
+                        normalization='none; raw probabilities unchanged') for b in tree['opponent_replies']]
+        else:
+            weighted=json.loads(answer);save(out/'raw_weights.json',weighted)
+            tree,audit=normalize_weighted_tree(weighted)
         save(out/'tree.json',tree);save(out/'normalization.json',audit)
         validation=validate_tree(tree,board,full=True);save(out/'validation.json',validation)
         status.update(move_now=tree['move_now'],tree_valid=validation['valid'] and raw.get('status')=='completed',
@@ -481,6 +519,7 @@ if __name__=='__main__':
     p.add_argument('--model',default='gpt-5.4');p.add_argument('--effort',default='medium')
     p.add_argument('--max-output-tokens',type=int,default=48000)
     p.add_argument('--sample-actions',type=int,default=0)
+    p.add_argument('--direct-probabilities',action='store_true')
     p.add_argument('--case-file');p.add_argument('--condition')
     p.add_argument('--key-file',default='~/.config/self-prediction-game/openai_api_key')
     p.add_argument('--seed',type=int,default=20261201);p.add_argument('--forecast')

@@ -20,6 +20,9 @@ fi
 mkdir -p "$OPENAI_RUN"
 cp one_shot_tree.py "$OPENAI_RUN/"
 extra_args=()
+if [[ "${OPENAI_DIRECT_PROBABILITIES:-0}" == "1" ]]; then
+  extra_args+=(--direct-probabilities)
+fi
 if [[ -n "${OPENAI_CASE_FILE:-}" ]]; then
   cp "$OPENAI_CASE_FILE" "$OPENAI_RUN/input_case.json"
   extra_args+=(--case-file "$OPENAI_RUN/input_case.json")

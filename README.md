@@ -82,6 +82,8 @@ The model returns nonnegative integer action weights. The application converts e
 
 ## Saved files
 
+An alternative `--direct-probabilities` mode (Slurm: `OPENAI_DIRECT_PROBABILITIES=1`) uses one request with four ordered stages: choose the current action, update the board, enumerate the complete two-layer tree, then forecast the distribution of independent future decisions at each White node. It outputs decimal probabilities directly. `raw_probabilities.json` and `tree.json` preserve those values unchanged: invalid sums fail validation instead of being normalized. It does not force nonzero alternatives or uniform smoothing. The integer-weight mode remains available for reproducing earlier runs.
+
 Saved locally under `runs/` (excluded from Git):
 
 - `prompt.txt`, `request.json`, `request_started.json`;

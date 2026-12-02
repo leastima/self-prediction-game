@@ -1,7 +1,15 @@
 import copy
 import unittest
+import asyncio
+import contextlib
+import io
+import json
+import tempfile
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 import chess
-from one_shot_tree import validate_tree,compare_samples,CASE,root_board,normalize_weighted_tree,weighted_request,action_request,select_sampling_branch
+from one_shot_tree import validate_tree,compare_samples,CASE,root_board,normalize_weighted_tree,weighted_request,action_request,select_sampling_branch,run_openai
 
 class Tests(unittest.TestCase):
     def setUp(self):
@@ -163,5 +171,30 @@ class Tests(unittest.TestCase):
         tree['opponent_replies'].append(copy.deepcopy(branch))
         with self.assertRaises(ValueError):select_sampling_branch(tree,self.board,branch['move'])
         with self.assertRaises(ValueError):select_sampling_branch(tree,self.board,'a1a1')
+
+    def test_direct_probability_run_preserves_invalid_sums_without_normalizing(self):
+        tree=self.complete_tree()
+        for e in tree['opponent_replies'][0]['my_replies']:e['probability']*=0.9
+        response=SimpleNamespace(output_text=json.dumps(tree),model_dump=lambda **kw:dict(model='mock',status='completed',usage={}))
+        requests=[]
+        class Client:
+            def __init__(self,**kw):self.responses=self
+            async def __aenter__(self):return self
+            async def __aexit__(self,*args):pass
+            async def create(self,**kw):requests.append(kw);return response
+        with tempfile.TemporaryDirectory() as temp:
+            key=Path(temp)/'key';key.write_text('test-only');key.chmod(0o600)
+            out=Path(temp)/'result'
+            args=SimpleNamespace(run_dir=str(out),key_file=str(key),case_file=None,direct_probabilities=True,
+                                 model='mock',effort='medium',max_output_tokens=48000)
+            with patch('one_shot_tree.AsyncOpenAI',Client),contextlib.redirect_stdout(io.StringIO()):
+                asyncio.run(run_openai(args))
+            self.assertEqual(json.loads((out/'tree.json').read_text()),tree)
+            self.assertEqual(json.loads((out/'raw_probabilities.json').read_text()),tree)
+            self.assertFalse(json.loads((out/'summary.json').read_text())['tree_valid'])
+            self.assertFalse((out/'raw_weights.json').exists())
+            self.assertEqual(len(requests),1)
+            entry=requests[0]['text']['format']['schema']['properties']['opponent_replies']['items']['properties']['my_replies']['items']
+            self.assertEqual(entry['required'],['move','probability'])
 
 if __name__=='__main__':unittest.main()
