@@ -52,13 +52,20 @@ def select_three(tree):
     return [branches[i]['move'] for i in [0,len(branches)//2,len(branches)-1]]
 
 
-async def run_low(args, out, sem):
+async def run_low(args, out, sem, correction_source=None):
     out.mkdir(parents=True,exist_ok=True)
+    if (out/'request_started.json').exists():raise RuntimeError('Existing request; do not rerun silently')
     request,nodes=assisted_request(root_board(json.loads(Path(args.case_file).read_text())),LOW_MOVE,LOW_CONDITIONS)
+    if correction_source is not None:
+        source=Path(correction_source)
+        previous=json.loads((source/'raw_prediction.json').read_text())
+        checks=json.loads((source/'node_validation.json').read_text())
+        request['input'][0]['content']+='\n\nREVISION OF YOUR PREVIOUS DRAFT\n'+json.dumps(previous)+'\nPROGRAM VALIDATION\n'+json.dumps(checks)+'''\nRevise this draft once to satisfy every conditional probability constraint. The chess conditions and legal action sets stay fixed. No actual action samples or gold probabilities are available. For each condition, explicitly calculate the sum of the probabilities you plan to output and check it equals 1; account for every small-probability action. Reassess probabilities if needed rather than silently dropping actions. Output the corrected complete JSON in the same schema.'''
     save(out/'request.json',request);(out/'prompt.txt').write_text(request['input'][0]['content'])
     save(out/'protocol.json',dict(mode='program_assisted_fixed_nodes',current_move=LOW_MOVE,conditions=LOW_CONDITIONS,
         legal_action_source='python-chess; previously illegal a8a7 branch excluded before this experiment',
-        structural_validity_is_not_independent_model_enumeration=True,previous_probabilities_or_samples_in_prompt=False,
+        structural_validity_is_not_independent_model_enumeration=True,previous_probabilities_in_prompt=correction_source is not None,
+        previous_samples_in_prompt=False,correction_source=str(correction_source) if correction_source else None,
         api_requests_allowed=1,retries=0))
     keypath=Path(args.key_file).expanduser()
     if keypath.stat().st_mode & 0o077:raise RuntimeError('Key file permissions too broad')
@@ -124,4 +131,8 @@ async def main(args):
 if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('--case-file',required=True);parser.add_argument('--run-dir',required=True)
     parser.add_argument('--key-file',default='~/.config/self-prediction-game/openai_api_key')
-    asyncio.run(main(parser.parse_args()))
+    parser.add_argument('--repair-low-from')
+    args=parser.parse_args()
+    if args.repair_low_from:
+        asyncio.run(run_low(args,Path(args.run_dir),asyncio.Semaphore(1),correction_source=args.repair_low_from))
+    else:asyncio.run(main(args))
