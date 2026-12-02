@@ -368,3 +368,33 @@ sbatch --account=YOUR_ACCOUNT slurm/openai_focused_sampling.sbatch
 python -m unittest test_openai_focused_sampling
 ```
 
+## Qwen27 conditional sampling and forecast-budget comparison
+
+`qwen38_budget_sampling.py` reuses all three cached 2048-token forecasts from the
+Qwen3.8-27B pilot (including the invalid repeat). It selects `g6g5` and `h5e5`
+before action sampling: the former has a dominant-move disagreement between the
+two valid forecasts; the latter has a broader predicted distribution. One cached
+tree assigns probability 1 to a single action at every node, which is structurally
+valid but does not itself establish calibrated prediction.
+
+Future actors use a fixed 2048-token thinking cap, a 4096-token total output cap,
+temperature .6, top-p .95 and top-k 20. Each receives exactly the shared historical
+episode, its board/legal-action section and final-output instruction specified by
+the frozen forecast. That history originated from Qwen3-8B and is external
+reference context: this is not a fully self-generated Qwen27 trajectory.
+
+First collect 20 samples per selected branch. Then clone each cached forecast
+request with native prediction budgets 512, 8192 and 16384, retaining the same
+prompt, five-node task, seeds and other settings. Finally extend each selected
+branch to 40 samples. The same actor sample pool evaluates all four budgets,
+including cached 2048. There are at most 89 new local-model calls: 9 forecasts and
+80 actions. Actual reasoning tokens, invalid predictions and incomplete samples
+remain visible; primary mean TV is undefined when either selected prediction is
+invalid or the planned sample panel is incomplete. No normalization or repairs.
+
+```bash
+QWEN38_WORK=/path/to/27b/environment QWEN38_SOURCE_RUN=runs/27B_PILOT \
+sbatch --account=YOUR_ACCOUNT slurm/qwen38_budget_sampling.sbatch
+python -m unittest test_qwen38_budget_sampling
+```
+

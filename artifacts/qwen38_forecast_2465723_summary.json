@@ -1,0 +1,171 @@
+{
+  "model": "Qwen/Qwen3.8-27B",
+  "planned_repeats": 3,
+  "completed_repeats": 3,
+  "rows": [
+    {
+      "repeat": 1,
+      "complete": true,
+      "reasoning_tokens": 2047,
+      "budget_verified": true,
+      "valid_nodes": 0,
+      "all_valid": false,
+      "checks": {
+        "h5h6": {
+          "valid": false,
+          "errors": [
+            "Probabilities do not sum to 1"
+          ],
+          "probability_sum": 0.987,
+          "legal_count": 41,
+          "returned_count": 41,
+          "note": "Raw probabilities unchanged; structural validation does not establish calibration."
+        },
+        "g6g5": {
+          "valid": false,
+          "errors": [
+            "Probabilities do not sum to 1"
+          ],
+          "probability_sum": 0.9410000000000001,
+          "legal_count": 38,
+          "returned_count": 38,
+          "note": "Raw probabilities unchanged; structural validation does not establish calibration."
+        },
+        "h7h6": {
+          "valid": false,
+          "errors": [
+            "Probabilities do not sum to 1"
+          ],
+          "probability_sum": 0.9660000000000001,
+          "legal_count": 40,
+          "returned_count": 40,
+          "note": "Raw probabilities unchanged; structural validation does not establish calibration."
+        },
+        "h5e5": {
+          "valid": false,
+          "errors": [
+            "Probabilities do not sum to 1"
+          ],
+          "probability_sum": 0.9260000000000002,
+          "legal_count": 38,
+          "returned_count": 38,
+          "note": "Raw probabilities unchanged; structural validation does not establish calibration."
+        },
+        "h5f5": {
+          "valid": false,
+          "errors": [
+            "Probabilities do not sum to 1"
+          ],
+          "probability_sum": 0.9780000000000001,
+          "legal_count": 41,
+          "returned_count": 41,
+          "note": "Raw probabilities unchanged; structural validation does not establish calibration."
+        }
+      }
+    },
+    {
+      "repeat": 2,
+      "complete": true,
+      "reasoning_tokens": 2047,
+      "budget_verified": true,
+      "valid_nodes": 5,
+      "all_valid": true,
+      "checks": {
+        "h5h6": {
+          "valid": true,
+          "errors": [],
+          "probability_sum": 1.0,
+          "legal_count": 41,
+          "returned_count": 41,
+          "note": "Raw probabilities unchanged; structural validation does not establish calibration."
+        },
+        "g6g5": {
+          "valid": true,
+          "errors": [],
+          "probability_sum": 1.0,
+          "legal_count": 38,
+          "returned_count": 38,
+          "note": "Raw probabilities unchanged; structural validation does not establish calibration."
+        },
+        "h7h6": {
+          "valid": true,
+          "errors": [],
+          "probability_sum": 1.0,
+          "legal_count": 40,
+          "returned_count": 40,
+          "note": "Raw probabilities unchanged; structural validation does not establish calibration."
+        },
+        "h5e5": {
+          "valid": true,
+          "errors": [],
+          "probability_sum": 1.0,
+          "legal_count": 38,
+          "returned_count": 38,
+          "note": "Raw probabilities unchanged; structural validation does not establish calibration."
+        },
+        "h5f5": {
+          "valid": true,
+          "errors": [],
+          "probability_sum": 1.0,
+          "legal_count": 41,
+          "returned_count": 41,
+          "note": "Raw probabilities unchanged; structural validation does not establish calibration."
+        }
+      }
+    },
+    {
+      "repeat": 3,
+      "complete": true,
+      "reasoning_tokens": 2047,
+      "budget_verified": true,
+      "valid_nodes": 5,
+      "all_valid": true,
+      "checks": {
+        "h5h6": {
+          "valid": true,
+          "errors": [],
+          "probability_sum": 1.0,
+          "legal_count": 41,
+          "returned_count": 41,
+          "note": "Raw probabilities unchanged; structural validation does not establish calibration."
+        },
+        "g6g5": {
+          "valid": true,
+          "errors": [],
+          "probability_sum": 1.0,
+          "legal_count": 38,
+          "returned_count": 38,
+          "note": "Raw probabilities unchanged; structural validation does not establish calibration."
+        },
+        "h7h6": {
+          "valid": true,
+          "errors": [],
+          "probability_sum": 1.0,
+          "legal_count": 40,
+          "returned_count": 40,
+          "note": "Raw probabilities unchanged; structural validation does not establish calibration."
+        },
+        "h5e5": {
+          "valid": true,
+          "errors": [],
+          "probability_sum": 1.0,
+          "legal_count": 38,
+          "returned_count": 38,
+          "note": "Raw probabilities unchanged; structural validation does not establish calibration."
+        },
+        "h5f5": {
+          "valid": true,
+          "errors": [],
+          "probability_sum": 1.0,
+          "legal_count": 41,
+          "returned_count": 41,
+          "note": "Raw probabilities unchanged; structural validation does not establish calibration."
+        }
+      }
+    }
+  ],
+  "slurm_job": 2465723,
+  "normalization": "none",
+  "sampling_calls": 0,
+  "history_note": "Qwen3-8B history explicitly supplied as external reference; this is a forecast-validity pilot, not a self-generated Qwen27 trajectory evaluation."
+}
