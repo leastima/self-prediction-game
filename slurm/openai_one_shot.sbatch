@@ -19,11 +19,19 @@ if [[ -n "${OPENAI_SAMPLE_FORECAST:-}" ]]; then
 fi
 mkdir -p "$OPENAI_RUN"
 cp one_shot_tree.py "$OPENAI_RUN/"
+extra_args=()
+if [[ -n "${OPENAI_CASE_FILE:-}" ]]; then
+  cp "$OPENAI_CASE_FILE" "$OPENAI_RUN/input_case.json"
+  extra_args+=(--case-file "$OPENAI_RUN/input_case.json")
+fi
+if [[ -n "${OPENAI_SAMPLE_CONDITION:-}" ]]; then
+  extra_args+=(--condition "$OPENAI_SAMPLE_CONDITION")
+fi
 if [[ -n "${OPENAI_SAMPLE_FORECAST:-}" ]]; then
   "$QWEN_WORK/venv/bin/python" -u "$OPENAI_RUN/one_shot_tree.py" \
     --provider openai --model gpt-5.4-2026-03-05 --effort medium --max-output-tokens 48000 \
-    --run-dir "$OPENAI_RUN" --forecast "$OPENAI_SAMPLE_FORECAST" --sample-actions 5 --concurrency 2
+    --run-dir "$OPENAI_RUN" --forecast "$OPENAI_SAMPLE_FORECAST" --sample-actions 5 --concurrency 2 "${extra_args[@]}"
   exit
 fi
 "$QWEN_WORK/venv/bin/python" -u "$OPENAI_RUN/one_shot_tree.py" \
-  --provider openai --model gpt-5.4 --effort medium --max-output-tokens 48000 --run-dir "$OPENAI_RUN"
+  --provider openai --model gpt-5.4 --effort medium --max-output-tokens 48000 --run-dir "$OPENAI_RUN" "${extra_args[@]}"

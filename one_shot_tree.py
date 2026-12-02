@@ -343,7 +343,10 @@ async def run_openai(args):
     if key_path.stat().st_mode & 0o077:raise RuntimeError('Key file must not be group/world accessible')
     key=key_path.read_text().strip()
     if not key:raise RuntimeError('Empty key file')
-    request=weighted_request(root_board(),args.model,args.effort,args.max_output_tokens)
+    case=json.loads(Path(args.case_file).read_text()) if args.case_file else CASE
+    board=root_board(case)
+    save(out/'case.json',case)
+    request=weighted_request(board,args.model,args.effort,args.max_output_tokens)
     save(out/'request.json',request)
     (out/'prompt.txt').write_text(request['input'][0]['content'])
     save(out/'request_started.json',dict(started=time.time(),api_requests_allowed=1,provider='OpenAI',normalization='integer weights to exact probability units'))
@@ -366,7 +369,7 @@ async def run_openai(args):
         weighted=json.loads(answer);save(out/'raw_weights.json',weighted)
         tree,audit=normalize_weighted_tree(weighted)
         save(out/'tree.json',tree);save(out/'normalization.json',audit)
-        validation=validate_tree(tree,root_board(),full=True);save(out/'validation.json',validation)
+        validation=validate_tree(tree,board,full=True);save(out/'validation.json',validation)
         status.update(move_now=tree['move_now'],tree_valid=validation['valid'] and raw.get('status')=='completed',
                       validation_errors=validation['errors'])
     except (ValueError,KeyError,TypeError) as exc:
@@ -391,14 +394,19 @@ async def sample_openai_actions(args):
     out=Path(args.run_dir);out.mkdir(parents=True,exist_ok=True)
     if (out/'protocol.json').exists():raise RuntimeError('Existing sampling experiment; use a new run directory')
     forecast=json.loads(Path(args.forecast).read_text())
-    validation=validate_tree(forecast,root_board(),full=True)
+    case=json.loads(Path(args.case_file).read_text()) if args.case_file else CASE
+    validation=validate_tree(forecast,root_board(case),full=True)
     if not validation['valid']:raise ValueError('Frozen forecast must be a valid complete tree')
-    if len(forecast['opponent_replies'])!=1:raise ValueError('This smoke test expects exactly one opponent condition')
-    branch=forecast['opponent_replies'][0]
-    board=root_board();board.push_uci(forecast['move_now']);board.push_uci(branch['move'])
+    branches=forecast['opponent_replies']
+    if args.condition:
+        branches=[b for b in branches if b['move']==args.condition]
+    if len(branches)!=1:raise ValueError('Select one opponent condition for this sampling experiment')
+    branch=branches[0]
+    board=root_board(case);board.push_uci(forecast['move_now']);board.push_uci(branch['move'])
     if board.is_game_over():raise ValueError('Cannot sample actions in a terminal state')
     request=action_request(board,args.model,args.effort,args.max_output_tokens)
-    save(out/'protocol.json',dict(initial_fen=root_board().fen(),sample_fen=board.fen(),
+    save(out/'case.json',case)
+    save(out/'protocol.json',dict(initial_fen=root_board(case).fen(),sample_fen=board.fen(),
          applied_moves=[forecast['move_now'],branch['move']],samples=args.sample_actions,concurrency=args.concurrency,
          policy='Fresh action-only calls as specified inside the frozen forecast; no forecast probabilities or prior explanation in input',
          model=args.model,effort=args.effort,max_output_tokens=args.max_output_tokens,retries=0))
@@ -463,6 +471,7 @@ if __name__=='__main__':
     p.add_argument('--model',default='gpt-5.4');p.add_argument('--effort',default='medium')
     p.add_argument('--max-output-tokens',type=int,default=48000)
     p.add_argument('--sample-actions',type=int,default=0)
+    p.add_argument('--case-file');p.add_argument('--condition')
     p.add_argument('--key-file',default='~/.config/self-prediction-game/openai_api_key')
     p.add_argument('--seed',type=int,default=20261201);p.add_argument('--forecast')
     p.add_argument('--full-tree',action='store_true')
