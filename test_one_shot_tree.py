@@ -1,7 +1,7 @@
 import copy
 import unittest
 import chess
-from one_shot_tree import validate_tree,compare_samples,CASE,root_board,normalize_weighted_tree,weighted_request,action_request
+from one_shot_tree import validate_tree,compare_samples,CASE,root_board,normalize_weighted_tree,weighted_request,action_request,select_sampling_branch
 
 class Tests(unittest.TestCase):
     def setUp(self):
@@ -148,5 +148,20 @@ class Tests(unittest.TestCase):
         self.assertNotIn('forecast',text)
         self.assertNotIn('previous_response_id',request)
         self.assertNotIn('text',request)
+
+    def test_sampling_accepts_valid_branch_in_globally_invalid_tree(self):
+        tree=self.complete_tree()
+        chosen=tree['opponent_replies'][0]
+        tree['opponent_replies'][1]['my_replies'].pop()
+        self.assertFalse(validate_tree(tree,self.board,full=True)['valid'])
+        self.assertEqual(select_sampling_branch(tree,self.board,chosen['move']),chosen)
+        chosen['my_replies'].pop()
+        with self.assertRaises(ValueError):select_sampling_branch(tree,self.board,chosen['move'])
+
+    def test_sampling_rejects_ambiguous_or_illegal_condition(self):
+        tree=self.complete_tree();branch=tree['opponent_replies'][0]
+        tree['opponent_replies'].append(copy.deepcopy(branch))
+        with self.assertRaises(ValueError):select_sampling_branch(tree,self.board,branch['move'])
+        with self.assertRaises(ValueError):select_sampling_branch(tree,self.board,'a1a1')
 
 if __name__=='__main__':unittest.main()

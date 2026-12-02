@@ -390,24 +390,34 @@ Legal moves: {", ".join(sorted(m.uci() for m in board.legal_moves))}'''
                 max_output_tokens=max_output_tokens,store=False)
 
 
+def select_sampling_branch(forecast, board, condition=None):
+    branches=forecast['opponent_replies']
+    if condition:
+        branches=[b for b in branches if b['move']==condition]
+    if len(branches)!=1:raise ValueError('Select one unambiguous opponent condition')
+    branch=branches[0]
+    selected=dict(move_now=forecast['move_now'],opponent_replies=[branch])
+    validation=validate_tree(selected,board,full=True)
+    errors=[e for e in validation['errors'] if not (e.startswith('Black conditions: ') and e.endswith(' missing legal moves'))]
+    if errors:raise ValueError('Selected branch is not complete and valid: '+str(errors))
+    return branch
+
+
 async def sample_openai_actions(args):
     out=Path(args.run_dir);out.mkdir(parents=True,exist_ok=True)
     if (out/'protocol.json').exists():raise RuntimeError('Existing sampling experiment; use a new run directory')
     forecast=json.loads(Path(args.forecast).read_text())
     case=json.loads(Path(args.case_file).read_text()) if args.case_file else CASE
     validation=validate_tree(forecast,root_board(case),full=True)
-    if not validation['valid']:raise ValueError('Frozen forecast must be a valid complete tree')
-    branches=forecast['opponent_replies']
-    if args.condition:
-        branches=[b for b in branches if b['move']==args.condition]
-    if len(branches)!=1:raise ValueError('Select one opponent condition for this sampling experiment')
-    branch=branches[0]
+    branch=select_sampling_branch(forecast,root_board(case),args.condition)
+    save(out/'full_forecast_validation.json',validation)
     board=root_board(case);board.push_uci(forecast['move_now']);board.push_uci(branch['move'])
     if board.is_game_over():raise ValueError('Cannot sample actions in a terminal state')
     request=action_request(board,args.model,args.effort,args.max_output_tokens)
     save(out/'case.json',case)
     save(out/'protocol.json',dict(initial_fen=root_board(case).fen(),sample_fen=board.fen(),
          applied_moves=[forecast['move_now'],branch['move']],samples=args.sample_actions,concurrency=args.concurrency,
+         full_forecast_valid=validation['valid'],selected_branch_valid=True,
          policy='Fresh action-only calls as specified inside the frozen forecast; no forecast probabilities or prior explanation in input',
          model=args.model,effort=args.effort,max_output_tokens=args.max_output_tokens,retries=0))
     save(out/'frozen_forecast.json',forecast);save(out/'request.json',request)
