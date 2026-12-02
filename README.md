@@ -1,5 +1,39 @@
 # One-prompt chess tree forecast
 
+## Four-budget conditional self-prediction pilot
+
+`qwen_budget_tree_experiment.py` first chooses one move with a 2048-token native
+thinking budget, without generating a tree. It freezes that action and its actual
+reasoning text. Both the forecaster and future actors receive the same previous
+episode; future actors additionally receive the actual opponent move and the
+program-generated current board/legal actions, but never a predicted distribution.
+
+The program selects up to ten legal nonterminal opponent conditions, round-robin
+across checks, other captures, and quiet moves. This pool is not a forecast of
+opponent likelihood. Four tree calls use identical inputs and seeds, with native
+thinking budgets 512, 2048, 8192, and 16384. The actor budget remains 2048.
+Every condition includes its complete legal own-action set.
+
+Before any future action sampling, branches are ranked by the average across all
+four forecasts of `max(p)/sum(p)`. Five evenly spaced rank positions form one
+shared panel. This rescaling is solely for concentration-based branch selection;
+raw predicted probabilities are preserved unchanged. Distinct branch identities
+do not guarantee five distinct confidence levels, so ties are recorded.
+
+Each selected branch receives 20 independent actor calls (100 total, shared by all
+four forecasts), retaining first-step reasoning/history and using JSON-only final
+actions. Calls are interleaved across branches with global concurrency four.
+Primary mean TV requires all five probability distributions to be valid and all
+20 samples per branch to succeed. Invalid sums are reported, never normalized for
+evaluation. A separate mean on the intersection of valid branches across budgets
+is labelled as such. This is one initial position, one initial action, and one tree
+per budget: a pilot, not a statistically established budget scaling curve.
+
+Run `slurm/qwen_budget_tree.sbatch` with `QWEN_WORK`, `QWEN_BUDGET_WORK` (the verified
+0.22 environment), and `QWEN_CASE_FILE`. Maximum planned calls: 105. No repairs or
+automatic retries; raw requests, responses, token audits, selection, and samples
+are preserved in the run directory.
+
 ## Native reasoning-budget environment
 
 The budget experiment uses a separate environment from the historical vLLM 0.11.2
