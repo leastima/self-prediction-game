@@ -23,7 +23,7 @@ def extract_final(answer, legal):
             candidate=moves.pop();method='explicit_final_label'
         else:
             # Accept an isolated UCI final line only with an explicit choice cue.
-            match=re.search(r'(?is)\b(?:best|chosen|selected)\s+(?:and\s+(?:most\s+)?\w+\s+)?move\s+is\s*:\s*(?:\*\*|`)?([a-h][1-8][a-h][1-8][qrbn]?)(?:\*\*|`)?[.\s]*$',text)
+            match=re.search(r'(?is)\b(?:best|chosen|selected|optimal)\s+(?:and\s+(?:most\s+)?\w+\s+)?(?:move|choice)\s+is\s*:\s*(?:\*\*|`)?([a-h][1-8][a-h][1-8][qrbn]?)(?:\*\*|`)?[.\s]*$',text)
             if not match:return dict(valid=False,reason='no_explicit_final_answer')
             candidate=match.group(1);method='explicit_choice_sentence'
     return dict(valid=candidate in legal,move=candidate,method=method,

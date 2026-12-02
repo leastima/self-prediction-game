@@ -4,7 +4,7 @@ from extract_action_results import extract_final
 
 class ExtractTests(unittest.TestCase):
     def test_explicit_answers(self):
-        for text in ['g2f3','Analysis g2f1\n**Answer:**\n`g2f3`','### **Final Answer**\nThe best move is:\n```plaintext\ng2f3\n```','Thus, the best and most strategic move is:\n\n**g2f3**','**Answer:** g2f3\n**UCI notation:** g2f3']:
+        for text in ['Therefore, the optimal choice is:\n\n**g2f3**','g2f3','Analysis g2f1\n**Answer:**\n`g2f3`','### **Final Answer**\nThe best move is:\n```plaintext\ng2f3\n```','Thus, the best and most strategic move is:\n\n**g2f3**','**Answer:** g2f3\n**UCI notation:** g2f3']:
             result=extract_final(text,{'g2f3','g2f1'})
             self.assertTrue(result['valid'],text);self.assertEqual(result['move'],'g2f3')
 
