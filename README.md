@@ -1,6 +1,23 @@
 # One-prompt chess tree forecast
 
-## Independent five-branch budget pilot (current)
+## Planned-opponent-scenarios pilot (current)
+
+`qwen_planned_branches.py` tests two sequential calls at a fixed 2048-token
+thinking cap. Call 1 chooses the current move and ranks five plausible opponent
+replies after it. An engine-verified transition table supplies legal opponent
+choices for every possible current move; the chosen combination is validated
+before continuing. Call 2 receives the initial reasoning/final plan and the five
+correct resulting boards, and forecasts a separate own-action distribution for
+each scenario. It uses the same raw-probability checks as earlier pilots.
+
+Run `slurm/qwen_planned_branches.sbatch` with the existing Qwen environment and
+case variables. This is a **forecast-only**, one-GPU, two-call smoke test: no actor
+sampling, no probability normalization, and no automatic repair. The initial
+call is newly generated rather than reused because its task now includes opponent
+scenario selection. Opponent likelihood rankings are model judgements, not
+calibrated probabilities of a defined opponent policy.
+
+## Independent five-branch budget pilot
 
 `qwen_five_branch_pilot.py` reuses the same verified first action and reasoning,
 then tests forecast caps 512 / 1024 / 2048 / 4096. Each cap gets its own five
