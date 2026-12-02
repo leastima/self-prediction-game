@@ -155,7 +155,8 @@ def analyze(out, bootstrap=500):
             tops = [sorted(k for k,v in p.items() if v == max(p.values())) for p in probs]
             by_condition[c] = dict(pairwise_tv=distances,top_actions=tops,
                 distributions=probs,top_action_sets_identical=all(t==tops[0] for t in tops) if tops else None)
-        repeatability[effort] = dict(attempted=len(statuses),valid=len(valid),
+        repeatability[effort] = dict(scheduled=len(statuses),
+            attempted=sum(s.get('status')!='budget_skipped' for s in statuses),valid=len(valid),
             mean_pairwise_tv=sum(pairs)/len(pairs) if pairs else None,
             max_pairwise_tv=max(pairs) if pairs else None,conditions=by_condition)
         for c in CONDITIONS:
@@ -192,8 +193,10 @@ def analyze(out, bootstrap=500):
             second_half = empirical(accepted[n//2:])
             legal = set(probabilities[0]) if probabilities else set(counts)
             intervals = {m:wilson(counts[m],n) for m in sorted(legal)}
-            rows.append(dict(effort=effort,condition=c,n=n,attempts=len(samples),
-                failures=sum(not s.get('valid') for s in samples),counts=dict(counts),
+            rows.append(dict(effort=effort,condition=c,n=n,scheduled=len(samples),
+                attempts=sum(s.get('status')!='budget_skipped' for s in samples),
+                budget_skipped=sum(s.get('status')=='budget_skipped' for s in samples),
+                failures=sum(not s.get('valid') and s.get('status')!='budget_skipped' for s in samples),counts=dict(counts),
                 tv_to_forecasts=[tv(p,estimate) for p in probabilities],
                 bootstrap_tv_intervals=[[quantile(b,.025),quantile(b,.975)] for b in boot],
                 marginal_wilson95=intervals,

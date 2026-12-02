@@ -41,11 +41,15 @@ class StabilityTests(unittest.TestCase):
                 save(folder/'prediction.json',dict(nodes={c:dict(probabilities={'a':1.,'b':0.}) for c in CONDITIONS}))
             for i in range(10):
                 save(out/'samples'/'low'/CONDITIONS[0]/f'{i:03d}'/'summary.json',dict(valid=True,move='a'))
+            save(out/'samples'/'low'/CONDITIONS[0]/'010'/'summary.json',dict(valid=False,status='budget_skipped'))
             result=analyze(out,bootstrap=10)
             self.assertEqual(result['forecast_repeatability']['low']['mean_pairwise_tv'],0)
             row=result['sampling'][0]
             self.assertGreater(row['marginal_wilson95']['b'][1],.27)
             self.assertEqual(row['tv_to_forecasts'],[0,0,0])
+            self.assertEqual(row['attempts'],10)
+            self.assertEqual(row['budget_skipped'],1)
+            self.assertEqual(row['failures'],0)
 
 
 class BudgetTests(unittest.IsolatedAsyncioTestCase):

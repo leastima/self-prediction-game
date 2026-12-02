@@ -20,7 +20,8 @@ def plot(source, target):
             offsets=[(i-(len(values)-1)/2)*.025 for i in range(len(values))]
             axes[0].scatter([x+o for o in offsets],values,color=colors[e],s=25,alpha=.65)
             axes[0].scatter([x],[info['mean_pairwise_tv']],color=colors[e],marker='_',s=400)
-        axes[0].text(x,1.02,f"{info['valid']}/3 valid",ha='center',fontsize=9)
+        completed=info.get('scheduled',info['attempted'])
+        axes[0].text(x,1.02,f"{info['valid']} valid / {completed} finished",ha='center',fontsize=8)
         selected=[r for r in rows if r['effort']==e]
         if len(selected)==3:
             repeat_count=len(selected[0]['tv_to_forecasts'])
@@ -36,6 +37,7 @@ def plot(source, target):
             axes[2].plot(checkpoints,curve,'o-',label=e,color=colors[e])
     for ax in axes[:2]:
         ax.set_xticks(range(4),EFFORTS)
+        ax.set_xlim(-.5,3.5)
         ax.set_ylim(-.03,1.1)
         ax.set_xlabel('Forecast and actor effort (matched)')
     axes[0].set(title='A  Forecast repeatability',ylabel='Pairwise TV between predictions')
@@ -45,7 +47,7 @@ def plot(source, target):
     for ax in axes:
         ax.grid(axis='y',alpha=.2)
         ax.spines[['top','right']].set_visible(False)
-    fig.suptitle('Fixed-state pilot: three independent forecasts per effort',fontsize=16)
+    fig.suptitle('Fixed-state snapshot: three independent forecasts planned per effort',fontsize=16)
     fig.supxlabel('One chess puzzle; Qxh4 followed by Rxh4 / Bf3+ / Bh3+. Dots are not independent puzzle replicates.\n'
                   'Only valid forecasts are evaluated; missing samples remain missing. Lower TV is better.',fontsize=9)
     target=Path(target);target.parent.mkdir(parents=True,exist_ok=True)
