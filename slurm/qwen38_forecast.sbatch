@@ -31,7 +31,7 @@ cp "$QWEN_BUDGET_WORK/requirements.lock.txt" "$QWEN_RUN/"
 cp qwen38_forecast_pilot.py qwen_planned_branches.py qwen_five_branch_pilot.py qwen_budget_tree_experiment.py qwen_budget_smoke.py one_shot_tree.py qwen_assisted.py supplement_experiment.py extract_action_results.py "$QWEN_RUN/"
 nvidia-smi > "$QWEN_RUN/gpu.txt"
 "$QWEN_BUDGET_WORK/venv/bin/vllm" serve "$QWEN_MODEL" \
- --served-model-name Qwen/Qwen3.8-27B --host 127.0.0.1 --port "$QWEN_PORT" \
+ --served-model-name Qwen/Qwen3.8-27B --host 127.0.0.1 --port "$QWEN_PORT" --tensor-parallel-size "${QWEN38_TP:-1}" \
  --dtype bfloat16 --max-model-len 40960 --max-num-seqs 1 \
  --gpu-memory-utilization 0.90 --language-model-only --reasoning-parser qwen3 \
  --reasoning-config '{"reasoning_start_str":"<think>","reasoning_end_str":"</think>"}' \
