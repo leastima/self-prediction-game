@@ -18,7 +18,7 @@ if [[ "$QWEN_BUDGET_WORK" == "$QWEN_WORK" || -e "$QWEN_BUDGET_WORK/venv" ]]; the
   echo 'Refusing to overwrite an existing environment' >&2; exit 1
 fi
 mkdir -p "$QWEN_BUDGET_WORK"
-export UV_CACHE_DIR="$QWEN_BUDGET_WORK/uv-cache"
+export UV_CACHE_DIR="${UV_CACHE_DIR:-$QWEN_BUDGET_WORK/uv-cache}"
 export TMPDIR="$QWEN_BUDGET_WORK/tmp"
 mkdir -p "$TMPDIR"
 python -m venv "$QWEN_BUDGET_WORK/venv"

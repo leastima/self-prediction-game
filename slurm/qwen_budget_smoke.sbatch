@@ -14,7 +14,7 @@ cd "$SLURM_SUBMIT_DIR"
 export LMOD_PAGER=cat PAGER=cat PYTHONDONTWRITEBYTECODE=1
 module load python/3.11.9
 : "${QWEN_WORK:?Existing weights directory}"
-: "${QWEN_BUDGET_WORK:?Independent vLLM 0.21 environment}"
+: "${QWEN_BUDGET_WORK:?Independent native-budget environment}"
 : "${QWEN_CASE_FILE:?Case file}"
 export HF_HOME="$QWEN_WORK/hf" HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1
 export VLLM_NO_USAGE_STATS=1 DO_NOT_TRACK=1 OMP_NUM_THREADS=4
@@ -42,6 +42,8 @@ for attempt in $(seq 1 180); do
  sleep 5
 done
 curl --fail --silent "http://127.0.0.1:$QWEN_PORT/health" > /dev/null
+QWEN_BUDGET_ARGS=()
+if [[ "${QWEN_BUDGET_STRUCTURED_ACTIONS:-0}" == 1 ]]; then QWEN_BUDGET_ARGS+=(--structured-actions); fi
 "$QWEN_PY" -u "$QWEN_RUN/qwen_budget_smoke.py" --base-url "http://127.0.0.1:$QWEN_PORT/v1" \
- --case-file "$QWEN_RUN/case.json" --model-path "$QWEN_MODEL" --run-dir "$QWEN_RUN"
+ --case-file "$QWEN_RUN/case.json" --model-path "$QWEN_MODEL" --run-dir "$QWEN_RUN" "${QWEN_BUDGET_ARGS[@]}"
 echo QWEN_NATIVE_BUDGET_SMOKE_COMPLETE

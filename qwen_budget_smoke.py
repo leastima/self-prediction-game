@@ -37,16 +37,27 @@ async def main(args):
     save(out/'budget_protocol.json',dict(model='Qwen/Qwen3-8B',action_budgets=budgets,tree_budget=1024,
         total_generation_cap=cap,condition='g4h3',current_move=LOW_MOVE,max_requests=4,
         note='Infrastructure smoke test, not a quality or consistency comparison.',
-        native_parameter='thinking_token_budget',end_marker='</think>',start_token_id=start_id,end_token_id=end_id))
+        native_parameter='thinking_token_budget',end_marker='</think>',start_token_id=start_id,end_token_id=end_id,
+        structured_final_actions=args.structured_actions))
     requests=[]
     for budget in budgets:
         request=qwen_action_request(board,cap,seed=2026120700)
+        if args.structured_actions:
+            request['messages'][0]['content']+='\nFINAL OUTPUT: Return only a JSON object with one move field containing your chosen legal UCI move. No explanation or additional fields.'
+            request['response_format']=dict(type='json_schema',json_schema=dict(name='chess_action',strict=True,
+                schema=dict(type='object',properties=dict(move=dict(type='string',enum=sorted(m.uci() for m in board.legal_moves))),
+                    required=['move'],additionalProperties=False)))
         request['extra_body'].update(thinking_token_budget=budget,return_token_ids=True)
         requests.append((f'action_{budget}',budget,request,None))
     request,nodes=forecast_request(root,2026120701)
     request['max_tokens']=cap
     request['messages'][0]['content']=request['messages'][0]['content'].replace(
         'maximum output budget 32768','maximum output budget 16384; native thinking_token_budget 512')
+    if args.structured_actions:
+        for child in nodes.values():
+            actor=qwen_action_request(child,cap)['messages'][0]['content']
+            request['messages'][0]['content']=request['messages'][0]['content'].replace(actor,
+                actor+'\nFINAL OUTPUT: Return only a JSON object with one move field containing your chosen legal UCI move. No explanation or additional fields.')
     request['extra_body'].update(thinking_token_budget=1024,return_token_ids=True)
     requests.append(('tree_1024',1024,request,nodes))
     results=[]
@@ -66,7 +77,10 @@ async def main(args):
                 summary['reasoning_field_nonempty']=bool(reasoning)
                 summary['reasoning_retokenized_count']=len(tokenizer.encode(reasoning,add_special_tokens=False))
                 if nodes is None:
-                    summary['action']=extract_final(answer,{m.uci() for m in board.legal_moves})
+                    if args.structured_actions:
+                        parsed=json.loads(answer);move=parsed.get('move')
+                        summary['action']=dict(valid=set(parsed)=={'move'} and move in {m.uci() for m in board.legal_moves},move=move,method='structured_json')
+                    else:summary['action']=extract_final(answer,{m.uci() for m in board.legal_moves})
                 else:
                     prediction=json.loads(answer);tree,checks=assisted_tree(prediction,LOW_MOVE,nodes)
                     save(folder/'tree.json',tree);save(folder/'node_validation.json',checks)
@@ -82,4 +96,5 @@ async def main(args):
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--base-url',required=True);p.add_argument('--case-file',required=True)
     p.add_argument('--model-path',required=True);p.add_argument('--run-dir',required=True)
+    p.add_argument('--structured-actions',action='store_true')
     asyncio.run(main(p.parse_args()))

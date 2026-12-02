@@ -3,7 +3,7 @@
 ## Native reasoning-budget environment
 
 The budget experiment uses a separate environment from the historical vLLM 0.11.2
-installation. `requirements-budget-server.txt` pins vLLM 0.21.0; existing Qwen3-8B
+installation. `requirements-budget-server.txt` pins vLLM 0.22.0; existing Qwen3-8B
 weights are reused read-only. `slurm/setup_qwen_budget.sbatch` refuses to overwrite
 an existing environment and saves a full dependency lock after installation.
 Set `QWEN_WORK` to the existing model directory and `QWEN_BUDGET_WORK` to a new
@@ -16,6 +16,11 @@ total generation cap of 16384, leaving room for its final answer. The native
 `thinking_token_budget` ends the reasoning block with `</think>`; it does not end
 the entire response. Thinking may also finish naturally before reaching the cap.
 
+Set `QWEN_BUDGET_STRUCTURED_ACTIONS=1` for JSON-only final actions, preventing
+analysis from continuing in the final-answer field after the reasoning boundary.
+Version 0.22 also incorporates the upstream fix for budget enforcement without
+penalties ([vLLM issue 41672](https://github.com/vllm-project/vllm/issues/41672)).
+
 The smoke test requests generated token IDs and verifies the reasoning boundary
 directly, recording final-answer completion and chess legality separately. It
 preserves all raw outputs, does not repair probabilities, and does not constitute
@@ -23,7 +28,7 @@ a budget-versus-consistency comparison. For future comparisons, use the same new
 runtime across all budget settings; do not attribute old/new runtime differences
 solely to the thinking budget.
 
-Official mechanism: [vLLM 0.21 reasoning budget documentation](https://docs.vllm.ai/en/v0.21.0/features/reasoning_outputs/#thinking-budget-control).
+Official mechanism: [vLLM reasoning budget documentation](https://docs.vllm.ai/en/v0.22.0/features/reasoning_outputs/#thinking-budget-control).
 
 One user prompt and **one model request** to Qwen3-8B:
 
