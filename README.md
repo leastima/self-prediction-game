@@ -1,5 +1,30 @@
 # One-prompt chess tree forecast
 
+## Native reasoning-budget environment
+
+The budget experiment uses a separate environment from the historical vLLM 0.11.2
+installation. `requirements-budget-server.txt` pins vLLM 0.21.0; existing Qwen3-8B
+weights are reused read-only. `slurm/setup_qwen_budget.sbatch` refuses to overwrite
+an existing environment and saves a full dependency lock after installation.
+Set `QWEN_WORK` to the existing model directory and `QWEN_BUDGET_WORK` to a new
+directory before submitting the setup job.
+
+`slurm/qwen_budget_smoke.sbatch` loads that independent environment and runs
+`qwen_budget_smoke.py`: three action requests with thinking budgets 128, 512 and
+2048, followed by one assisted tree request with budget 1024. Each has a separate
+total generation cap of 16384, leaving room for its final answer. The native
+`thinking_token_budget` ends the reasoning block with `</think>`; it does not end
+the entire response. Thinking may also finish naturally before reaching the cap.
+
+The smoke test requests generated token IDs and verifies the reasoning boundary
+directly, recording final-answer completion and chess legality separately. It
+preserves all raw outputs, does not repair probabilities, and does not constitute
+a budget-versus-consistency comparison. For future comparisons, use the same new
+runtime across all budget settings; do not attribute old/new runtime differences
+solely to the thinking budget.
+
+Official mechanism: [vLLM 0.21 reasoning budget documentation](https://docs.vllm.ai/en/v0.21.0/features/reasoning_outputs/#thinking-budget-control).
+
 One user prompt and **one model request** to Qwen3-8B:
 
 1. Choose White's current move.
