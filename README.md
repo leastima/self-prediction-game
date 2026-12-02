@@ -343,3 +343,28 @@ python openai_stability.py --run-dir OUTPUT --analyze-only
 python -m unittest test_openai_stability
 ```
 
+### Focused sample-size follow-up
+
+The initial broad run was stopped when the user narrowed the experiment.
+`openai_focused_sampling.py` reuses its three frozen medium forecasts and completed
+actor calls, verifying exact request equality before reuse. It studies only
+`g4f3` (large pilot discrepancy) and `h5h4` (mixed sampled actions). Selection is
+exploratory and does not support a population-wide ranking of branches or efforts.
+
+Checkpoints are 10, 20, 40, 80 and 100 attempts per branch. A branch may stop from
+40 valid samples onward if its last two checkpoint distribution changes are both
+TV <= .05, the TV between disjoint sample halves is <= .10, and all marginal
+Wilson interval half-widths are <= .10. This is a practical diagnostic heuristic,
+not a sequential confidence guarantee or simultaneous distribution-level bound.
+The magnitude of prediction error is never used as a stopping criterion.
+
+The original 3M-token ceiling is shared: completed usage and conservative maximum
+reservations for interrupted calls are deducted before the follow-up starts.
+No new forecasts, hidden retries, probability repairs or normalization occur.
+
+```bash
+QWEN_WORK=/path/to/existing/environment SOURCE_RUN=runs/STOPPED_RUN \
+sbatch --account=YOUR_ACCOUNT slurm/openai_focused_sampling.sbatch
+python -m unittest test_openai_focused_sampling
+```
+
