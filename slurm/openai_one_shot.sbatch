@@ -55,10 +55,10 @@ if [[ -n "${OPENAI_SAMPLE_FORECAST:-}" ]]; then
     sample_args+=(--conditions "${sample_conditions[@]}")
   fi
   "$QWEN_WORK/venv/bin/python" -u "$OPENAI_RUN/one_shot_tree.py" \
-    --provider openai --model gpt-5.4-2026-03-05 --effort medium --max-output-tokens 48000 \
+    --provider openai --model gpt-5.4-2026-03-05 --effort "${OPENAI_EFFORT:-medium}" --max-output-tokens 48000 \
     --run-dir "$OPENAI_RUN" --forecast "$OPENAI_SAMPLE_FORECAST" --sample-actions "${OPENAI_SAMPLE_COUNT:-5}" \
     --concurrency "${OPENAI_SAMPLE_CONCURRENCY:-2}" "${extra_args[@]}" "${sample_args[@]}"
   exit
 fi
 "$QWEN_WORK/venv/bin/python" -u "$OPENAI_RUN/one_shot_tree.py" \
-  --provider openai --model gpt-5.4 --effort medium --max-output-tokens 48000 --run-dir "$OPENAI_RUN" "${extra_args[@]}"
+  --provider openai --model gpt-5.4 --effort "${OPENAI_EFFORT:-medium}" --max-output-tokens 48000 --run-dir "$OPENAI_RUN" "${extra_args[@]}"
