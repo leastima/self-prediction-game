@@ -642,7 +642,7 @@ async def sample_openai_actions(args, semaphore=None):
     print(json.dumps({k:v for k,v in summary.items() if k not in ['results','comparison']},indent=2),flush=True)
 
 
-async def sample_openai_panel(args):
+async def sample_openai_panel(args, semaphore=None):
     out=Path(args.run_dir);out.mkdir(parents=True,exist_ok=True)
     if (out/'panel_protocol.json').exists():raise RuntimeError('Existing sampling panel; do not silently rerun')
     conditions=args.conditions
@@ -655,7 +655,7 @@ async def sample_openai_panel(args):
         total_api_requests=len(conditions)*args.sample_actions,global_concurrency=args.concurrency,
         model=args.model,effort=args.effort,max_output_tokens=args.max_output_tokens,
         forecast_file=args.forecast,retries=0,prior_samples_or_forecast_in_actor_input=False))
-    start=time.time();sem=asyncio.Semaphore(args.concurrency)
+    start=time.time();sem=semaphore if semaphore is not None else asyncio.Semaphore(args.concurrency)
     jobs=[]
     for condition in conditions:
         options=vars(args).copy();options.update(condition=condition,conditions=None,run_dir=str(out/condition))
