@@ -76,6 +76,8 @@ sbatch --account=YOUR_ACCOUNT slurm/openai_one_shot.sbatch
 
 This CPU-only launcher does not load Qwen or request a GPU. The output limit is 48,000 tokens, including reasoning and JSON. This is a pipeline smoke test, not a matched-budget comparison with Qwen.
 
+For five independent action samples under the single opponent condition of a frozen valid tree, set `OPENAI_SAMPLE_FORECAST` to its `tree.json` before submitting the same launcher. It uses the forecast's promised action-only policy (updated board, pieces, legal moves, UCI-only instruction), the pinned GPT-5.4 snapshot and medium reasoning. It does not feed back the forecast or prior explanation. Two requests run concurrently, no automatic retries; invalid or incomplete answers are recorded as failures, not silently resampled. `sampling_summary.json` reports all five outcomes and empirical total variation; five samples are only a smoke test.
+
 The model returns nonnegative integer action weights. The application converts each White conditional distribution separately into exactly 1,000,000 probability units using largest remainders. `raw_weights.json` preserves the model's output and `normalization.json` records the conversion. Thus 100% probability sums are guaranteed by the application, not evidence of model arithmetic accuracy. Missing, duplicated or illegal moves are never filled or removed, and still fail independent chess validation. No action sampling is performed.
 
 ## Saved files

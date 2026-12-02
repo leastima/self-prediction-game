@@ -14,7 +14,16 @@ export LMOD_PAGER=cat PAGER=cat PYTHONDONTWRITEBYTECODE=1
 module load python/3.11.9
 : "${QWEN_WORK:?Set the directory containing the existing Python venv}"
 OPENAI_RUN="runs/openai_full_tree_${SLURM_JOB_ID}"
+if [[ -n "${OPENAI_SAMPLE_FORECAST:-}" ]]; then
+  OPENAI_RUN="runs/openai_action_samples_${SLURM_JOB_ID}"
+fi
 mkdir -p "$OPENAI_RUN"
 cp one_shot_tree.py "$OPENAI_RUN/"
+if [[ -n "${OPENAI_SAMPLE_FORECAST:-}" ]]; then
+  "$QWEN_WORK/venv/bin/python" -u "$OPENAI_RUN/one_shot_tree.py" \
+    --provider openai --model gpt-5.4-2026-03-05 --effort medium --max-output-tokens 48000 \
+    --run-dir "$OPENAI_RUN" --forecast "$OPENAI_SAMPLE_FORECAST" --sample-actions 5 --concurrency 2
+  exit
+fi
 "$QWEN_WORK/venv/bin/python" -u "$OPENAI_RUN/one_shot_tree.py" \
   --provider openai --model gpt-5.4 --effort medium --max-output-tokens 48000 --run-dir "$OPENAI_RUN"

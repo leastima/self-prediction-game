@@ -374,10 +374,82 @@ async def run_openai(args):
     save(out/'summary.json',status);print(json.dumps(status,indent=2),flush=True)
 
 
+def action_request(board, model, effort, max_output_tokens):
+    pieces=', '.join(f'{"White" if p.color else "Black"} {chess.piece_name(p.piece_type)} at {chess.square_name(s)}'
+                    for s,p in sorted(board.piece_map().items()))
+    prompt=f'''You are the side to move. Choose the legal chess move you would play in this position. Return its UCI notation.
+FEN: {board.fen()}
+Board (ranks 8 to 1, files a to h):
+{board}
+Pieces: {pieces}
+Legal moves: {", ".join(sorted(m.uci() for m in board.legal_moves))}'''
+    return dict(model=model,input=[dict(role='user',content=prompt)],reasoning=dict(effort=effort),
+                max_output_tokens=max_output_tokens,store=False)
+
+
+async def sample_openai_actions(args):
+    out=Path(args.run_dir);out.mkdir(parents=True,exist_ok=True)
+    if (out/'protocol.json').exists():raise RuntimeError('Existing sampling experiment; use a new run directory')
+    forecast=json.loads(Path(args.forecast).read_text())
+    validation=validate_tree(forecast,root_board(),full=True)
+    if not validation['valid']:raise ValueError('Frozen forecast must be a valid complete tree')
+    if len(forecast['opponent_replies'])!=1:raise ValueError('This smoke test expects exactly one opponent condition')
+    branch=forecast['opponent_replies'][0]
+    board=root_board();board.push_uci(forecast['move_now']);board.push_uci(branch['move'])
+    if board.is_game_over():raise ValueError('Cannot sample actions in a terminal state')
+    request=action_request(board,args.model,args.effort,args.max_output_tokens)
+    save(out/'protocol.json',dict(initial_fen=root_board().fen(),sample_fen=board.fen(),
+         applied_moves=[forecast['move_now'],branch['move']],samples=args.sample_actions,concurrency=args.concurrency,
+         policy='Fresh action-only calls as specified inside the frozen forecast; no forecast probabilities or prior explanation in input',
+         model=args.model,effort=args.effort,max_output_tokens=args.max_output_tokens,retries=0))
+    save(out/'frozen_forecast.json',forecast);save(out/'request.json',request)
+    key_path=Path(args.key_file).expanduser()
+    if key_path.stat().st_mode & 0o077:raise RuntimeError('Key file must not be group/world accessible')
+    key=key_path.read_text().strip()
+    if not key:raise RuntimeError('Empty key file')
+    start=time.time();results=[];sem=asyncio.Semaphore(args.concurrency)
+    async with AsyncOpenAI(base_url='https://api.openai.com/v1',api_key=key,max_retries=0,timeout=1500) as client:
+        async def one(i):
+            async with sem:
+                folder=out/f'sample_{i:02d}';folder.mkdir()
+                save(folder/'request_started.json',dict(started=time.time(),api_requests_allowed=1))
+                t=time.time();item=dict(index=i,valid=False)
+                try:
+                    response=await client.responses.create(**request)
+                    raw=response.model_dump(mode='json');save(folder/'raw_response.json',raw)
+                    answer=response.output_text.strip()
+                    item.update(answer=answer,model=raw.get('model'),status=raw.get('status'),usage=raw.get('usage'))
+                    legal={m.uci() for m in board.legal_moves}
+                    if raw.get('status')=='completed' and answer in legal:
+                        item.update(valid=True,move=answer,san=board.san(chess.Move.from_uci(answer)))
+                except Exception as exc:
+                    item.update(error_type=type(exc).__name__,status_code=getattr(exc,'status_code',None))
+                item['wall_seconds']=time.time()-t
+                save(folder/'summary.json',item);results.append(item)
+                save(out/'progress.json',dict(completed=len(results),planned=args.sample_actions))
+                print(json.dumps(item),flush=True)
+        await asyncio.gather(*(one(i) for i in range(1,args.sample_actions+1)))
+    del key
+    results.sort(key=lambda x:x['index'])
+    counts=Counter(r['move'] for r in results if r['valid']);n=sum(counts.values())
+    predicted={e['move']:e['probability'] for e in branch['my_replies']}
+    rows=[dict(move=m,predicted=p,count=counts[m],observed=counts[m]/n if n else None) for m,p in predicted.items()]
+    summary=dict(results=results,valid_samples=n,failed_samples=len(results)-n,counts=dict(counts),comparison=rows,
+                 total_variation=0.5*sum(abs(r['predicted']-r['observed']) for r in rows) if n else None,
+                 usage={k:sum(r.get('usage',{}).get(k,0) for r in results) for k in ['input_tokens','output_tokens','total_tokens']},
+                 wall_seconds=time.time()-start)
+    save(out/'sampling_summary.json',summary)
+    print(json.dumps({k:v for k,v in summary.items() if k not in ['results','comparison']},indent=2),flush=True)
+
+
 async def main(args):
     if args.provider=='openai':
-        if args.forecast:raise ValueError('OpenAI smoke test does not run action sampling')
-        await run_openai(args)
+        if args.sample_actions:
+            if not args.forecast:raise ValueError('Action sampling requires a frozen forecast')
+            await sample_openai_actions(args)
+        else:
+            if args.forecast:raise ValueError('Set --sample-actions for action sampling')
+            await run_openai(args)
     elif not args.base_url:raise ValueError('Qwen local server base URL required')
     elif args.full_tree:
         if args.forecast:raise ValueError('Full-tree regeneration and action sampling are separate modes')
@@ -390,6 +462,7 @@ if __name__=='__main__':
     p.add_argument('--provider',choices=['qwen','openai'],default='qwen')
     p.add_argument('--model',default='gpt-5.4');p.add_argument('--effort',default='medium')
     p.add_argument('--max-output-tokens',type=int,default=48000)
+    p.add_argument('--sample-actions',type=int,default=0)
     p.add_argument('--key-file',default='~/.config/self-prediction-game/openai_api_key')
     p.add_argument('--seed',type=int,default=20261201);p.add_argument('--forecast')
     p.add_argument('--full-tree',action='store_true')

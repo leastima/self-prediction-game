@@ -1,7 +1,7 @@
 import copy
 import unittest
 import chess
-from one_shot_tree import validate_tree,compare_samples,CASE,root_board,normalize_weighted_tree,weighted_request
+from one_shot_tree import validate_tree,compare_samples,CASE,root_board,normalize_weighted_tree,weighted_request,action_request
 
 class Tests(unittest.TestCase):
     def setUp(self):
@@ -136,5 +136,17 @@ class Tests(unittest.TestCase):
         self.assertNotIn('top_k 20',request['input'][0]['content'])
         self.assertNotIn('api_key',request)
         self.assertFalse(request['store'])
+
+    def test_sample_request_is_future_state_action_only(self):
+        board=root_board();board.push_uci('f6g7');board.push_uci('f8g7')
+        request=action_request(board,'gpt-5.4-2026-03-05','medium',48000)
+        text=request['input'][0]['content']
+        self.assertIn(board.fen(),text)
+        self.assertEqual(len(list(board.legal_moves)),43)
+        self.assertIn('Black king at g7',text)
+        self.assertNotIn('probability',text)
+        self.assertNotIn('forecast',text)
+        self.assertNotIn('previous_response_id',request)
+        self.assertNotIn('text',request)
 
 if __name__=='__main__':unittest.main()
