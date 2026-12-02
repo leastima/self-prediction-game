@@ -189,6 +189,12 @@ async def generate_forecasts(client, nodes, shared, out, tokenizer):
         save(out/'forecast_errors.json',errors)
         raise RuntimeError('One or more forecasts failed; all four outcomes saved, no silent substitution')
     for b,(prediction,check) in zip(BUDGETS,outcomes):forecasts[b]=prediction;checks[b]=check
+    invalid=[dict(budget=b,condition=c,validation=check)
+             for b in BUDGETS for c,check in checks[b].items() if not check['valid']]
+    save(out/'sampling_gate.json',dict(passed=not invalid,invalid_nodes=invalid,
+        policy='Every forecast node at every budget must be valid before branch selection or any future-action sampling.'))
+    if invalid:
+        raise RuntimeError(f'{len(invalid)} invalid forecast distributions; sampling blocked. Raw predictions retained; no automatic normalization or repair.')
     return forecasts,checks
 
 
@@ -230,7 +236,7 @@ async def main(args):
         structured_output_backend='xgrammar',disable_any_whitespace=True,initial_reuse_source=args.reuse_initial_from,
         previous_reasoning_in_actor_input=True,
         selection_uses_all_forecasts_symmetrically=True,retries=0,repair_calls=0,
-        invalid_probabilities='Retain raw values and mark primary TV undefined. Rescale only to define concentration for selecting the shared panel.'))
+        invalid_probabilities='Block branch selection and all future-action sampling unless every forecast node at every budget passes validation. Retain raw values; no automatic normalization or repair.'))
     async with AsyncOpenAI(base_url=args.base_url,api_key='local-not-a-secret',max_retries=0,timeout=1500) as client:
         initial=await call_once(client,actor_request(root,SEED),out/'initial_action',tokenizer)
         if not complete_call(initial):raise RuntimeError('Initial action incomplete or budget not verified')

@@ -98,5 +98,25 @@ class ExperimentTests(unittest.TestCase):
             other=base/'other';other.mkdir()
             with self.assertRaises(ValueError):reuse_initial(source,other,dict(fen='changed'),self.root)
 
+    def test_complete_legal_forecasts_with_bad_sums_block_sampling(self):
+        calls=[]
+        async def fake(client,request,folder,tokenizer):
+            calls.append(folder.name);folder.mkdir()
+            prediction=dict(nodes={c:dict(probabilities={m.uci():.05 for m in b.legal_moves}) for c,b in self.nodes.items()})
+            (folder/'parsed.json').write_text(json.dumps(prediction))
+            return dict(completed=True,budget_verified=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp)
+            async def downstream():
+                await generate_forecasts(None,self.nodes,self.shared,out,None)
+                self.fail('Invalid forecasts reached branch selection/sampling')
+            with patch('qwen_budget_tree_experiment.call_once',fake):
+                with self.assertRaisesRegex(RuntimeError,'sampling blocked'):
+                    asyncio.run(downstream())
+            gate=json.loads((out/'sampling_gate.json').read_text())
+            self.assertFalse(gate['passed']);self.assertTrue(gate['invalid_nodes'])
+            self.assertEqual(set(calls),{f'forecast_{b}' for b in BUDGETS})
+            for b in BUDGETS:self.assertTrue((out/f'forecast_{b}'/'node_validation.json').exists())
+
 
 if __name__=='__main__':unittest.main()

@@ -1,6 +1,29 @@
 # One-prompt chess tree forecast
 
-## Four-budget conditional self-prediction pilot
+## Independent five-branch budget pilot (current)
+
+`qwen_five_branch_pilot.py` reuses the same verified first action and reasoning,
+then tests forecast caps 512 / 1024 / 2048 / 4096. Each cap gets its own five
+seeded-random legal, nonterminal opponent conditions, selected before forecasting.
+There is no concentration stratification. The program supplies correct boards,
+legal actions, and predictor-only SAN/capture annotations; actual actor prompts
+and their 2048-token reasoning cap remain unchanged. Forecasts cover every legal
+own action under the five conditions in one response, with raw probabilities.
+
+All five distributions must pass legality, coverage, bounds, and sum-to-one
+checks before **any** future-action sampling for that budget. Failure saves an
+`invalid_forecast` result and exits without samples, repair calls, or normalization.
+Successful forecasts get 20 actor calls per condition (100 per budget), concurrency
+4, retaining the frozen first-step reasoning/history but not the predictions.
+Mean TV is reported only with 20 valid samples for every condition. Since panels
+differ across budgets, this is a workflow pilot, not a controlled budget effect.
+
+`slurm/qwen_five_branch.sbatch` uses a four-element job array with at most four
+simultaneous one-GPU jobs, one per budget. It requires the environment variables
+below plus `QWEN_REUSE_INITIAL_FROM`. Maximum new calls are 404 across all jobs;
+invalid forecasts stop after their single call. Each job preserves source snapshots.
+
+## Earlier four-budget conditional self-prediction pilot
 
 `qwen_budget_tree_experiment.py` first chooses one move with a 2048-token native
 thinking budget, without generating a tree. It freezes that action and its actual
