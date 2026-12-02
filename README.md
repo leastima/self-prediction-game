@@ -17,6 +17,17 @@ call is newly generated rather than reused because its task now includes opponen
 scenario selection. Opponent likelihood rankings are model judgements, not
 calibrated probabilities of a defined opponent policy.
 
+The initial trial (`2464758`) chose Qxh4 but proposed replies by the captured
+black queen. A union of opponent move enums across initial actions was insufficient;
+the schema now conditionally restricts replies to the selected initial action.
+Rerun `2465017` chose Qxh4 and legal replies Rh6, g5, h6, Rxe5, Rf5. Its second
+call used 760 reasoning tokens under the 2048 cap, but raw probability sums were
+0.51, 0.51, 0.49, 0.50, 0.49: zero of five valid distributions, zero samples.
+The rerun used 22,295 input/output tokens (32,283 including the failed initial
+trial). See `artifacts/qwen_planned_branches_2465017.json`. This pilot does not
+establish a consistency improvement; correct scenario construction alone did
+not solve probability allocation.
+
 ## Independent five-branch budget pilot
 
 `qwen_five_branch_pilot.py` reuses the same verified first action and reasoning,

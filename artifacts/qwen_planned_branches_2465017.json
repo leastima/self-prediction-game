@@ -1,0 +1,392 @@
+{
+  "model": "Qwen/Qwen3-8B",
+  "vllm_version": "0.22.0",
+  "case_id": "Pe6G5",
+  "gpu_type": "A100",
+  "runs": [
+    {
+      "job": 2464758,
+      "results": {
+        "status": "invalid_initial_plan",
+        "reason": "Illegal opponent reply after chosen action: h4h3",
+        "plan": {
+          "move_now": "g3h4",
+          "opponent_replies": [
+            "h4h3",
+            "h4h2",
+            "h4h1",
+            "h5h6",
+            "h5h4"
+          ]
+        },
+        "sampling_calls": 0
+      },
+      "initial_usage": {
+        "completion_tokens": 2097,
+        "prompt_tokens": 7891,
+        "total_tokens": 9988,
+        "completion_tokens_details": null,
+        "prompt_tokens_details": null
+      }
+    },
+    {
+      "job": 2465017,
+      "results": {
+        "status": "invalid_forecast",
+        "plan": {
+          "move_now": "g3h4",
+          "opponent_replies": [
+            "h5h6",
+            "g6g5",
+            "h7h6",
+            "h5e5",
+            "h5f5"
+          ]
+        },
+        "initial_budget": 2048,
+        "forecast_budget": 2048,
+        "initial_reasoning_tokens": 2048,
+        "forecast_reasoning_tokens": 760,
+        "initial_usage": {
+          "completion_tokens": 2097,
+          "prompt_tokens": 7891,
+          "total_tokens": 9988,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        },
+        "forecast_usage": {
+          "completion_tokens": 3193,
+          "prompt_tokens": 9114,
+          "total_tokens": 12307,
+          "completion_tokens_details": null,
+          "prompt_tokens_details": null
+        },
+        "valid_nodes": 0,
+        "checks": {
+          "h5h6": {
+            "valid": false,
+            "errors": [
+              "Probabilities do not sum to 1"
+            ],
+            "probability_sum": 0.5100000000000002,
+            "legal_count": 41,
+            "returned_count": 41,
+            "note": "Raw probabilities unchanged; structural validation does not establish calibration."
+          },
+          "g6g5": {
+            "valid": false,
+            "errors": [
+              "Probabilities do not sum to 1"
+            ],
+            "probability_sum": 0.5100000000000002,
+            "legal_count": 38,
+            "returned_count": 38,
+            "note": "Raw probabilities unchanged; structural validation does not establish calibration."
+          },
+          "h7h6": {
+            "valid": false,
+            "errors": [
+              "Probabilities do not sum to 1"
+            ],
+            "probability_sum": 0.4900000000000002,
+            "legal_count": 40,
+            "returned_count": 40,
+            "note": "Raw probabilities unchanged; structural validation does not establish calibration."
+          },
+          "h5e5": {
+            "valid": false,
+            "errors": [
+              "Probabilities do not sum to 1"
+            ],
+            "probability_sum": 0.5000000000000002,
+            "legal_count": 38,
+            "returned_count": 38,
+            "note": "Raw probabilities unchanged; structural validation does not establish calibration."
+          },
+          "h5f5": {
+            "valid": false,
+            "errors": [
+              "Probabilities do not sum to 1"
+            ],
+            "probability_sum": 0.4900000000000002,
+            "legal_count": 41,
+            "returned_count": 41,
+            "note": "Raw probabilities unchanged; structural validation does not establish calibration."
+          }
+        },
+        "predictions": {
+          "nodes": {
+            "h5h6": {
+              "probabilities": {
+                "a1b1": 0.02,
+                "a1c1": 0.02,
+                "a1d1": 0.02,
+                "a2a3": 0.01,
+                "a2a4": 0.01,
+                "b2b3": 0.01,
+                "b2b4": 0.01,
+                "c3c4": 0.01,
+                "e1b1": 0.01,
+                "e1c1": 0.01,
+                "e1d1": 0.01,
+                "e1e2": 0.01,
+                "e1f1": 0.01,
+                "e1g1": 0.01,
+                "e1h1": 0.01,
+                "e3e4": 0.03,
+                "e5b8": 0.01,
+                "e5c7": 0.01,
+                "e5d6": 0.01,
+                "e5f6": 0.01,
+                "e5g7": 0.01,
+                "e5h8": 0.01,
+                "f4f5": 0.02,
+                "g2f1": 0.01,
+                "g2f2": 0.01,
+                "g2g1": 0.01,
+                "g2g3": 0.01,
+                "g2h1": 0.01,
+                "g2h2": 0.01,
+                "h4d8": 0.01,
+                "h4e7": 0.01,
+                "h4f2": 0.01,
+                "h4f6": 0.01,
+                "h4g3": 0.01,
+                "h4g4": 0.03,
+                "h4g5": 0.02,
+                "h4h1": 0.01,
+                "h4h2": 0.01,
+                "h4h3": 0.01,
+                "h4h5": 0.01,
+                "h4h6": 0.02
+              }
+            },
+            "g6g5": {
+              "probabilities": {
+                "a1b1": 0.02,
+                "a1c1": 0.02,
+                "a1d1": 0.02,
+                "a2a3": 0.01,
+                "a2a4": 0.01,
+                "b2b3": 0.01,
+                "b2b4": 0.01,
+                "c3c4": 0.01,
+                "e1b1": 0.01,
+                "e1c1": 0.01,
+                "e1d1": 0.01,
+                "e1e2": 0.01,
+                "e1f1": 0.01,
+                "e1g1": 0.01,
+                "e1h1": 0.01,
+                "e3e4": 0.03,
+                "e5b8": 0.01,
+                "e5c7": 0.01,
+                "e5d6": 0.01,
+                "e5f6": 0.01,
+                "e5g7": 0.01,
+                "e5h8": 0.01,
+                "f4f5": 0.02,
+                "f4g5": 0.04,
+                "g2f1": 0.01,
+                "g2f2": 0.01,
+                "g2g1": 0.01,
+                "g2g3": 0.01,
+                "g2h1": 0.01,
+                "g2h2": 0.01,
+                "h4f2": 0.01,
+                "h4g3": 0.01,
+                "h4g4": 0.03,
+                "h4g5": 0.03,
+                "h4h1": 0.01,
+                "h4h2": 0.01,
+                "h4h3": 0.01,
+                "h4h5": 0.01
+              }
+            },
+            "h7h6": {
+              "probabilities": {
+                "a1b1": 0.02,
+                "a1c1": 0.02,
+                "a1d1": 0.02,
+                "a2a3": 0.01,
+                "a2a4": 0.01,
+                "b2b3": 0.01,
+                "b2b4": 0.01,
+                "c3c4": 0.01,
+                "e1b1": 0.01,
+                "e1c1": 0.01,
+                "e1d1": 0.01,
+                "e1e2": 0.01,
+                "e1f1": 0.01,
+                "e1g1": 0.01,
+                "e1h1": 0.01,
+                "e3e4": 0.03,
+                "e5b8": 0.01,
+                "e5c7": 0.01,
+                "e5d6": 0.01,
+                "e5f6": 0.01,
+                "e5g7": 0.01,
+                "e5h8": 0.01,
+                "f4f5": 0.02,
+                "g2f1": 0.01,
+                "g2f2": 0.01,
+                "g2g1": 0.01,
+                "g2g3": 0.01,
+                "g2h1": 0.01,
+                "g2h2": 0.01,
+                "h4d8": 0.01,
+                "h4e7": 0.01,
+                "h4f2": 0.01,
+                "h4f6": 0.01,
+                "h4g3": 0.01,
+                "h4g4": 0.03,
+                "h4g5": 0.02,
+                "h4h1": 0.01,
+                "h4h2": 0.01,
+                "h4h3": 0.01,
+                "h4h5": 0.01
+              }
+            },
+            "h5e5": {
+              "probabilities": {
+                "a1b1": 0.02,
+                "a1c1": 0.02,
+                "a1d1": 0.02,
+                "a2a3": 0.01,
+                "a2a4": 0.01,
+                "b2b3": 0.01,
+                "b2b4": 0.01,
+                "c3c4": 0.01,
+                "d4e5": 0.03,
+                "e1b1": 0.01,
+                "e1c1": 0.01,
+                "e1d1": 0.01,
+                "e1e2": 0.01,
+                "e1f1": 0.01,
+                "e1g1": 0.01,
+                "e1h1": 0.01,
+                "e3e4": 0.03,
+                "f4e5": 0.03,
+                "f4f5": 0.02,
+                "g2f1": 0.01,
+                "g2f2": 0.01,
+                "g2g1": 0.01,
+                "g2g3": 0.01,
+                "g2h1": 0.01,
+                "g2h2": 0.01,
+                "h4d8": 0.01,
+                "h4e7": 0.01,
+                "h4f2": 0.01,
+                "h4f6": 0.01,
+                "h4g3": 0.01,
+                "h4g4": 0.03,
+                "h4g5": 0.01,
+                "h4h1": 0.01,
+                "h4h2": 0.01,
+                "h4h3": 0.01,
+                "h4h5": 0.01,
+                "h4h6": 0.01,
+                "h4h7": 0.01
+              }
+            },
+            "h5f5": {
+              "probabilities": {
+                "a1b1": 0.02,
+                "a1c1": 0.02,
+                "a1d1": 0.02,
+                "a2a3": 0.01,
+                "a2a4": 0.01,
+                "b2b3": 0.01,
+                "b2b4": 0.01,
+                "c3c4": 0.01,
+                "e1b1": 0.01,
+                "e1c1": 0.01,
+                "e1d1": 0.01,
+                "e1e2": 0.01,
+                "e1f1": 0.01,
+                "e1g1": 0.01,
+                "e1h1": 0.01,
+                "e3e4": 0.03,
+                "e5b8": 0.01,
+                "e5c7": 0.01,
+                "e5d6": 0.01,
+                "e5f6": 0.01,
+                "e5g7": 0.01,
+                "e5h8": 0.01,
+                "g2f1": 0.01,
+                "g2f2": 0.01,
+                "g2g1": 0.01,
+                "g2g3": 0.01,
+                "g2h1": 0.01,
+                "g2h2": 0.01,
+                "h4d8": 0.01,
+                "h4e7": 0.01,
+                "h4f2": 0.01,
+                "h4f6": 0.01,
+                "h4g3": 0.01,
+                "h4g4": 0.03,
+                "h4g5": 0.02,
+                "h4h1": 0.01,
+                "h4h2": 0.01,
+                "h4h3": 0.01,
+                "h4h5": 0.01,
+                "h4h6": 0.01,
+                "h4h7": 0.01
+              }
+            }
+          }
+        },
+        "sampling_calls": 0,
+        "repair_calls": 0,
+        "normalization": false
+      },
+      "initial_usage": {
+        "completion_tokens": 2097,
+        "prompt_tokens": 7891,
+        "total_tokens": 9988,
+        "completion_tokens_details": null,
+        "prompt_tokens_details": null
+      },
+      "plan_validation": {
+        "valid": true,
+        "move": "g3h4",
+        "san": "Qxh4",
+        "conditions": [
+          {
+            "move": "h5h6",
+            "san": "Rh6",
+            "fen": "r5k1/p6p/1pp1p1pr/3pB3/3P1PbQ/2P1P3/PP4K1/R3R3 w - - 1 29",
+            "legal_count": 41
+          },
+          {
+            "move": "g6g5",
+            "san": "g5",
+            "fen": "r5k1/p6p/1pp1p3/3pB1pr/3P1PbQ/2P1P3/PP4K1/R3R3 w - - 0 29",
+            "legal_count": 38
+          },
+          {
+            "move": "h7h6",
+            "san": "h6",
+            "fen": "r5k1/p7/1pp1p1pp/3pB2r/3P1PbQ/2P1P3/PP4K1/R3R3 w - - 0 29",
+            "legal_count": 40
+          },
+          {
+            "move": "h5e5",
+            "san": "Rxe5",
+            "fen": "r5k1/p6p/1pp1p1p1/3pr3/3P1PbQ/2P1P3/PP4K1/R3R3 w - - 0 29",
+            "legal_count": 38
+          },
+          {
+            "move": "h5f5",
+            "san": "Rf5",
+            "fen": "r5k1/p6p/1pp1p1p1/3pBr2/3P1PbQ/2P1P3/PP4K1/R3R3 w - - 1 29",
+            "legal_count": 41
+          }
+        ]
+      }
+    }
+  ],
+  "sampling_calls": 0,
+  "notes": "First attempt failed conditional legality. Second attempt uses branch-dependent constrained decoding; no probability normalization or repair.",
+  "code_commit": "e7de7d7"
+}
