@@ -3,8 +3,8 @@
 #SBATCH --partition=agentic
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=4
-#SBATCH --mem=12G
+#SBATCH --cpus-per-task=2
+#SBATCH --mem=4G
 #SBATCH --time=00:45:00
 #SBATCH --comment=accept_cost
 #SBATCH --output=logs/%x-%j.log
