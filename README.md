@@ -311,3 +311,35 @@ The old `--forecast` mode without `--sample-actions` is a legacy whole-tree samp
 and is not used for this experiment. The Slurm `QWEN_SAMPLE_FORECAST` path now uses
 action-only sampling and requires `QWEN_SAMPLE_CONDITIONS` and `QWEN_CASE_FILE`.
 
+## OpenAI repeatability and sample-size pilot
+
+`openai_stability.py` fixes Pe6G5, the current move `g3h4`, and opponent
+conditions `h5h4`, `g4f3`, `g4h3` before any new outcomes. Each of
+`low / medium / high / xhigh` makes three independent conditional-tree forecasts.
+All levels receive identical program-generated states and legal actions, with the
+exact future actor prompt included. The model remains `gpt-5.4-2026-03-05`.
+Forecast and actor effort match within each level; this is a diagonal comparison,
+not an isolated manipulation of forecast effort. All calls have a 96k output cap.
+
+Only levels with a fully valid forecast proceed to action sampling, at 10, 20,
+then 40 attempts per condition. The same samples evaluate all three forecasts;
+they never enter a forecast prompt. All invalid forecasts and failed calls remain
+in the record. No repair, normalization, automatic retries, or favorable-result
+stopping is performed. Six concurrent requests share a conservative 3M-token
+ceiling, including reservations for calls in flight and unknown usage on errors.
+The ceiling can stop the run before 40 samples in every cell.
+
+`analysis.json` reports pairwise forecast TV, changes in most-probable moves,
+sampling checkpoints, disjoint-block TV, conditional bootstrap intervals, and
+marginal Wilson intervals including zero-count legal actions. Distance to the
+full empirical pool is only descriptive: its necessary zero at the final sample
+size is not a convergence test. Three predictions and one puzzle are a pilot,
+not sufficient to establish a general reasoning-budget trend.
+
+```bash
+QWEN_WORK=/path/to/existing/environment OPENAI_CASE_FILE=runs/cases/Pe6G5.json \
+sbatch --account=YOUR_ACCOUNT slurm/openai_stability.sbatch
+python openai_stability.py --run-dir OUTPUT --analyze-only
+python -m unittest test_openai_stability
+```
+
