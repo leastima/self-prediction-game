@@ -23,6 +23,16 @@ simultaneous one-GPU jobs, one per budget. It requires the environment variables
 below plus `QWEN_REUSE_INITIAL_FROM`. Maximum new calls are 404 across all jobs;
 invalid forecasts stop after their single call. Each job preserves source snapshots.
 
+Pilot array `2463383` completed on four concurrent L40S GPUs (about four minutes
+including startup). Forecast caps 512 / 1024 / 2048 / 4096 used respectively
+512 / 729 / 1459 / 1895 actual reasoning tokens. Valid distribution counts were
+0/5, 0/5, 1/5, and 0/5. All move sets were complete and legal, but every tree
+failed its probability-sum gate. Consequently **zero actor samples** were run;
+there is no TV or accuracy result from this pilot. The four forecast requests
+used 48,000 total input/output tokens. Raw distributions and validation results
+are in `artifacts/qwen_five_branch_2463383_summary.json`; raw prompts and reasoning
+remain on the server and are not included in this artifact.
+
 ## Earlier four-budget conditional self-prediction pilot
 
 `qwen_budget_tree_experiment.py` first chooses one move with a 2048-token native
