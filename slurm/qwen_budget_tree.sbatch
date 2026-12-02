@@ -33,6 +33,7 @@ nvidia-smi > "$QWEN_RUN/gpu.txt"
  --dtype bfloat16 --max-model-len 40960 --max-num-seqs 4 \
  --gpu-memory-utilization 0.85 --reasoning-parser qwen3 \
  --reasoning-config '{"reasoning_start_str":"<think>","reasoning_end_str":"</think>"}' \
+ --structured-outputs-config '{"backend":"xgrammar","disable_any_whitespace":true}' \
  --enforce-eager > "$QWEN_RUN/server.log" 2>&1 &
 QWEN_PID=$!
 trap 'kill "$QWEN_PID" 2>/dev/null || true; wait "$QWEN_PID" 2>/dev/null || true' EXIT
@@ -42,6 +43,8 @@ for attempt in $(seq 1 180); do
  sleep 5
 done
 curl --fail --silent "http://127.0.0.1:$QWEN_PORT/health" > /dev/null
+QWEN_EXPERIMENT_ARGS=()
+if [[ -n "${QWEN_REUSE_INITIAL_FROM:-}" ]]; then QWEN_EXPERIMENT_ARGS+=(--reuse-initial-from "$QWEN_REUSE_INITIAL_FROM"); fi
 "$QWEN_PY" -u "$QWEN_RUN/qwen_budget_tree_experiment.py" --base-url "http://127.0.0.1:$QWEN_PORT/v1" \
- --case-file "$QWEN_RUN/case.json" --model-path "$QWEN_MODEL" --run-dir "$QWEN_RUN"
+ --case-file "$QWEN_RUN/case.json" --model-path "$QWEN_MODEL" --run-dir "$QWEN_RUN" "${QWEN_EXPERIMENT_ARGS[@]}"
 echo QWEN_BUDGET_TREE_COMPLETED

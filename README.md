@@ -29,6 +29,19 @@ evaluation. A separate mean on the intersection of valid branches across budgets
 is labelled as such. This is one initial position, one initial action, and one tree
 per budget: a pilot, not a statistically established budget scaling curve.
 
+Tree calls run concurrently (maximum four) on the same vLLM instance; all four
+finish before branch selection and sampling. The server uses xgrammar with
+`disable_any_whitespace=true` to prevent unbounded whitespace generation inside
+otherwise schema-constrained JSON. This follows a diagnosed failed run in which
+the 512-token reasoning cap worked, but the answer ended with 23,476 whitespace
+characters and exhausted the output cap. No probability values are repaired by
+this formatting constraint.
+
+Set `QWEN_REUSE_INITIAL_FROM` to a prior run directory to reuse its completed first
+action and reasoning. The runner checks the case, exact request, verified budget,
+and legal move before copying the frozen record; it never reuses the failed tree.
+All four new trees and subsequent actors use the same compact-output backend.
+
 Run `slurm/qwen_budget_tree.sbatch` with `QWEN_WORK`, `QWEN_BUDGET_WORK` (the verified
 0.22 environment), and `QWEN_CASE_FILE`. Maximum planned calls: 105. No repairs or
 automatic retries; raw requests, responses, token audits, selection, and samples

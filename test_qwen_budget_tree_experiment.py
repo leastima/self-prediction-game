@@ -1,8 +1,13 @@
 import copy
+import asyncio
+import json
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 import chess
 from qwen_budget_tree_experiment import (choose_opponent_pool,previous_episode,actor_request,actor_state,
-    forecast_request,select_confidence_panel,evaluate,BUDGETS,ACTOR_BUDGET,FINAL)
+    forecast_request,select_confidence_panel,evaluate,generate_forecasts,reuse_initial,BUDGETS,ACTOR_BUDGET,FINAL,SEED)
 
 
 class ExperimentTests(unittest.TestCase):
@@ -58,6 +63,40 @@ class ExperimentTests(unittest.TestCase):
         self.assertIsNone(result['by_budget']['512']['mean_tv'])
         self.assertEqual(result['common_valid_conditions'],list('bcde'))
         self.assertEqual(result['by_budget']['512']['common_valid_mean_tv'],.5)
+
+    def test_four_forecasts_overlap_and_errors_do_not_discard_other_outcomes(self):
+        active=0;peak=0;finished=[]
+        async def fake(client,request,folder,tokenizer):
+            nonlocal active,peak
+            active+=1;peak=max(peak,active)
+            await asyncio.sleep(.01)
+            budget=request['extra_body']['thinking_token_budget'];folder.mkdir()
+            prediction=dict(nodes={c:dict(probabilities={m.uci():float(i==0) for i,m in enumerate(b.legal_moves)}) for c,b in self.nodes.items()})
+            (folder/'parsed.json').write_text(json.dumps(prediction))
+            active-=1;finished.append(budget)
+            return dict(completed=budget!=512,budget_verified=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch('qwen_budget_tree_experiment.call_once',fake):
+                with self.assertRaises(RuntimeError):
+                    asyncio.run(generate_forecasts(None,self.nodes,self.shared,Path(tmp),None))
+            self.assertEqual(peak,4);self.assertEqual(set(finished),set(BUDGETS))
+            self.assertEqual(json.loads((Path(tmp)/'forecast_errors.json').read_text())[0]['budget'],512)
+            for budget in [2048,8192,16384]:self.assertTrue((Path(tmp)/f'forecast_{budget}'/'node_validation.json').exists())
+
+    def test_reuse_preserves_initial_reasoning_and_rejects_changed_case(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base=Path(tmp);source=base/'old';original=source/'initial_action';original.mkdir(parents=True)
+            case=dict(fen=self.root.fen(),history=[])
+            (source/'case.json').write_text(json.dumps(case))
+            (original/'request.json').write_text(json.dumps(actor_request(self.root,SEED)))
+            (original/'summary.json').write_text(json.dumps(dict(completed=True,budget_verified=True)))
+            (original/'parsed.json').write_text(json.dumps(dict(move='g3h4')))
+            (original/'reasoning.txt').write_text('Exact frozen reasoning.')
+            out=base/'new';out.mkdir()
+            reuse_initial(source,out,case,self.root)
+            self.assertEqual((out/'initial_action'/'reasoning.txt').read_text(),'Exact frozen reasoning.')
+            other=base/'other';other.mkdir()
+            with self.assertRaises(ValueError):reuse_initial(source,other,dict(fen='changed'),self.root)
 
 
 if __name__=='__main__':unittest.main()

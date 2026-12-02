@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import json
 import math
+import shutil
 import time
 from collections import Counter
 from pathlib import Path
@@ -75,7 +76,7 @@ The first action has already been taken. The chess program supplies the correctl
 Opponent moves are given conditions: do NOT assign probabilities to opponent moves or choose new conditions.
 
 All future action calls use the same model ({MODEL}), thinking enabled, temperature 0.6, top_p 0.95, top_k 20,
-native thinking_token_budget {ACTOR_BUDGET}, total output cap {ACTOR_CAP}, and a JSON schema restricting output to one legal move.
+native thinking_token_budget {ACTOR_BUDGET}, total output cap {ACTOR_CAP}, and a compact-JSON schema restricting output to one legal move, without optional whitespace.
 They are independent fresh calls with distinct seeds. Each receives the shared previous episode below, followed by
 the corresponding actor-state section, followed by this final-output instruction: {FINAL}
 They do NOT receive this forecast, its probabilities, other hypothetical branches, or any sampled future actions.
@@ -122,7 +123,9 @@ def select_confidence_panel(forecasts, conditions):
 
 async def call_once(client, request, folder, tokenizer):
     folder=Path(folder)
-    if (folder/'summary.json').exists():return json.loads((folder/'summary.json').read_text())
+    if (folder/'summary.json').exists():
+        if json.loads((folder/'request.json').read_text())!=request:raise RuntimeError('Cached request differs from requested experiment')
+        return json.loads((folder/'summary.json').read_text())
     if (folder/'request_started.json').exists():raise RuntimeError('Interrupted request exists; explicitly audit before resuming it')
     folder.mkdir(parents=True,exist_ok=True)
     input_ids=tokenizer.apply_chat_template(request['messages'],tokenize=True,add_generation_prompt=True,enable_thinking=True)
@@ -145,6 +148,48 @@ async def call_once(client, request, folder, tokenizer):
 
 def complete_call(summary):
     return summary.get('completed') and summary.get('budget_verified') and not summary.get('error_type')
+
+
+def reuse_initial(source, out, case, root):
+    source=Path(source);destination=out/'initial_action'
+    if destination.exists():raise RuntimeError('Initial-action destination already exists')
+    if json.loads((source/'case.json').read_text())!=case:raise ValueError('Cannot reuse initial action from another case')
+    original=source/'initial_action'
+    if json.loads((original/'request.json').read_text())!=actor_request(root,SEED):raise ValueError('Initial request/settings mismatch')
+    summary=json.loads((original/'summary.json').read_text())
+    if not complete_call(summary):raise ValueError('Initial action was not completed with a verified budget')
+    move=json.loads((original/'parsed.json').read_text()).get('move')
+    if move not in {m.uci() for m in root.legal_moves}:raise ValueError('Cached initial action is illegal')
+    if not (original/'reasoning.txt').read_text():raise ValueError('Missing initial reasoning')
+    shutil.copytree(original,destination)
+    save(out/'initial_reuse.json',dict(source=str(source),request_exactly_matches=True,
+        first_action_and_reasoning_preserved=True,initial_call_repeated=False,
+        format_note='Original first action used unrestricted JSON whitespace; new forecasts and future actors use the compact-JSON backend.'))
+
+
+async def generate_forecasts(client, nodes, shared, out, tokenizer):
+    forecasts={};checks={};sem=asyncio.Semaphore(4);finished=[]
+    async def generate(budget):
+        async with sem:
+            folder=out/f'forecast_{budget}'
+            summary=await call_once(client,forecast_request(nodes,shared,budget),folder,tokenizer)
+            finished.append(dict(budget=budget,complete=complete_call(summary)))
+            save(out/'forecast_progress.json',dict(finished=finished,planned=4))
+            if not complete_call(summary):raise RuntimeError(f'Forecast {budget} incomplete or budget not verified')
+            prediction=json.loads((folder/'parsed.json').read_text())
+            if set(prediction['nodes'])!=set(nodes):raise ValueError('Forecast node mismatch')
+            check={c:validate_node_probabilities(prediction['nodes'][c],board) for c,board in nodes.items()}
+            for c,board in nodes.items():
+                if set(prediction['nodes'][c]['probabilities'])!={m.uci() for m in board.legal_moves}:raise ValueError('Forecast action-set mismatch')
+            save(folder/'node_validation.json',check)
+            return prediction,check
+    outcomes=await asyncio.gather(*(generate(b) for b in BUDGETS),return_exceptions=True)
+    errors=[dict(budget=b,error_type=type(r).__name__,message=str(r)) for b,r in zip(BUDGETS,outcomes) if isinstance(r,BaseException)]
+    if errors:
+        save(out/'forecast_errors.json',errors)
+        raise RuntimeError('One or more forecasts failed; all four outcomes saved, no silent substitution')
+    for b,(prediction,check) in zip(BUDGETS,outcomes):forecasts[b]=prediction;checks[b]=check
+    return forecasts,checks
 
 
 def evaluate(forecasts, checks, selected, samples):
@@ -178,9 +223,12 @@ async def main(args):
     case=json.loads(Path(args.case_file).read_text());root=root_board(case)
     tokenizer=AutoTokenizer.from_pretrained(args.model_path,local_files_only=True)
     save(out/'case.json',case)
+    if args.reuse_initial_from:reuse_initial(args.reuse_initial_from,out,case,root)
     save(out/'experiment_protocol.json',dict(model=MODEL,actor_budget=ACTOR_BUDGET,forecast_budgets=BUDGETS,
         actor_total_cap=ACTOR_CAP,forecast_total_cap=FORECAST_CAP,opponent_pool_max=10,selected_branches=5,
-        samples_per_branch=20,max_requests=105,concurrency=4,previous_reasoning_in_actor_input=True,
+        samples_per_branch=20,max_requests=104 if args.reuse_initial_from else 105,concurrency=4,forecast_concurrency=4,
+        structured_output_backend='xgrammar',disable_any_whitespace=True,initial_reuse_source=args.reuse_initial_from,
+        previous_reasoning_in_actor_input=True,
         selection_uses_all_forecasts_symmetrically=True,retries=0,repair_calls=0,
         invalid_probabilities='Retain raw values and mark primary TV undefined. Rescale only to define concentration for selecting the shared panel.'))
     async with AsyncOpenAI(base_url=args.base_url,api_key='local-not-a-secret',max_retries=0,timeout=1500) as client:
@@ -198,18 +246,7 @@ async def main(args):
         save(out/'opponent_pool.json',dict(first_move=move,first_move_san=root.san(chess.Move.from_uci(move)),
             policy='Up to ten nonterminal legal moves, deterministic round-robin across checks, other captures and quiet moves; not an opponent likelihood model.',
             conditions=[dict(move=c,san=after.san(chess.Move.from_uci(c)),fen=b.fen(),legal_count=b.legal_moves.count()) for c,b in nodes.items()]))
-        forecasts={};checks={}
-        for budget in BUDGETS:
-            folder=out/f'forecast_{budget}'
-            summary=await call_once(client,forecast_request(nodes,shared,budget),folder,tokenizer)
-            if not complete_call(summary):raise RuntimeError('Forecast incomplete or budget not verified; no silent substitution')
-            prediction=json.loads((folder/'parsed.json').read_text())
-            if set(prediction['nodes'])!=set(nodes):raise ValueError('Forecast node mismatch')
-            check={c:validate_node_probabilities(prediction['nodes'][c],board) for c,board in nodes.items()}
-            # Invalid sums are retained; missing/illegal actions are not allowed into panel selection.
-            for c,board in nodes.items():
-                if set(prediction['nodes'][c]['probabilities'])!={m.uci() for m in board.legal_moves}:raise ValueError('Forecast action-set mismatch')
-            forecasts[budget]=prediction;checks[budget]=check;save(folder/'node_validation.json',check)
+        forecasts,checks=await generate_forecasts(client,nodes,shared,out,tokenizer)
         selection=select_confidence_panel(forecasts,conditions);save(out/'selection.json',selection)
         selected=[r['condition'] for r in selection['selected']]
         samples={c:[] for c in selected};sem=asyncio.Semaphore(4);finished=0
@@ -237,4 +274,5 @@ async def main(args):
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('--base-url',required=True);p.add_argument('--case-file',required=True)
     p.add_argument('--model-path',required=True);p.add_argument('--run-dir',required=True)
+    p.add_argument('--reuse-initial-from')
     asyncio.run(main(p.parse_args()))
