@@ -1,6 +1,29 @@
 # One-prompt chess tree forecast
 
-## Planned-opponent-scenarios pilot (current)
+## Qwen3.8-27B forecast-validity smoke test (current)
+
+`slurm/setup_qwen38.sbatch` creates an isolated vLLM 0.22.0 / Transformers 5.8.0
+environment and downloads the BF16 checkpoint at revision
+`37561816e66b5b9153b1b64c10968c18c1e6f4a0`. It preserves the 8B environment,
+reuses the package cache, and checks free disk space before the 55.6 GB download.
+`slurm/qwen38_forecast.sbatch` serves the language model on one A100/H200 with
+one concurrent request; no quantization or speculative decoding is enabled.
+
+`qwen38_forecast_pilot.py` freezes the five boards from planned-scenario run
+2465017 and generates three independent forecasts. It keeps temperature 0.6,
+top_p 0.95 and the requested native thinking cap of 2048 for this pilot; this
+is not the model card's recommended temperature 1.0. Each call audits actual
+thinking tokens and answer completion. The prompt names the new hypothetical
+actor and explicitly labels the old 8B reasoning as externally supplied reference
+context. This is a probability-validity check, not a fully self-generated
+trajectory or a self-prediction accuracy evaluation. There are no future-action
+samples, probability repairs, or normalization. Original prompts/reasoning stay
+on the server.
+
+Deployment references: [official model](https://huggingface.co/Qwen/Qwen3.8-27B)
+and [vLLM recipe](https://recipes.vllm.ai/Qwen/Qwen3.8-27B).
+
+## Planned-opponent-scenarios pilot
 
 `qwen_planned_branches.py` tests two sequential calls at a fixed 2048-token
 thinking cap. Call 1 chooses the current move and ranks five plausible opponent
