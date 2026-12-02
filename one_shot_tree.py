@@ -348,6 +348,59 @@ Check that every branch uses the chosen move_now, every listed move is legal in 
                 text=dict(format=dict(type='json_schema',name='full_probability_chess_tree',strict=True,schema=schema(board,full=True))))
 
 
+def comparison_tree_request(board, model, effort, max_output_tokens):
+    request=probability_tree_request(board,model,effort,max_output_tokens)
+    prompt=request['input'][0]['content']
+    prompt=prompt.replace('Record it as move_now and keep it fixed for every branch.',
+        'Record it as move_now and keep it fixed for every branch. Choose it for playing chess under the stated policy, not to reduce the size of the forecast or make enumeration easier.')
+    extra='''
+
+REQUIRED NODE-LEVEL COMPARISON BEFORE PROBABILITIES
+At every nonterminal White node, finish a brief decision_assessment before writing my_replies:
+- candidates: compare the most likely action with its strongest plausible alternative(s), at most three actions. If more than one legal move exists, compare at least two, even if you ultimately assign one of them zero probability. If exactly one legal move exists, include just that move. Each entry gives move and a brief comparison: one sentence about why a fresh decision might prefer it, and what makes it less or more likely than its competitor. These are concise decision factors, not a step-by-step analysis.
+- variation: one short sentence identifying a concrete source of possible variation across fresh calls for THIS position, or why the alternatives are effectively excluded. Consider competing tactical priorities, different depth of analysis, or possible oversight only when relevant to this position. Do not assume a fixed model name or reasoning effort makes every fresh call identical.
+- probability_basis: one short sentence explaining how that comparison supports the relative probability masses, including any exact 0 or 1 assigned among the compared candidates.
+Then output my_replies for ALL legal moves. The listed candidates must include every maximally probable action unless there are more than three tied maximizers; in that case include three of them.
+Do not substitute an indicator of the most likely action for a distribution of future choices. Being the best or most likely move is not, by itself, evidence of probability 1. Saving work, reducing output length, and making the sum easy to satisfy are not probability evidence. Exact 0 and 1 remain permitted when justified; no probability floor, minimum entropy, or required nonzero alternatives applies. Do not invent empirical sample counts: this is a forecast, not an observed frequency table.
+For a terminal node, candidates is empty, variation says terminal, probability_basis explains that no action is taken, and my_replies is empty.
+'''
+    prompt=prompt.replace('\nOUTPUT\n',extra+'\nOUTPUT\n')
+    prompt=prompt.replace("Each opponent_replies entry contains move (Black's action) and my_replies.",
+        "Each opponent_replies entry contains move (Black's action), decision_assessment (candidates, variation, probability_basis), and my_replies, in that order. Each candidate contains move and comparison.")
+    request['input'][0]['content']=prompt
+    request['text']['format']['name']='compared_probability_chess_tree'
+    branch=request['text']['format']['schema']['properties']['opponent_replies']['items']
+    candidate=dict(type='object',properties=dict(move=dict(type='string',pattern='^[a-h][1-8][a-h][1-8][qrbn]?$'),comparison=dict(type='string')),
+                   required=['move','comparison'],additionalProperties=False)
+    assessment=dict(type='object',properties=dict(candidates=dict(type='array',maxItems=3,items=candidate),
+                    variation=dict(type='string'),probability_basis=dict(type='string')),
+                    required=['candidates','variation','probability_basis'],additionalProperties=False)
+    branch['properties']=dict(move=branch['properties']['move'],decision_assessment=assessment,my_replies=branch['properties']['my_replies'])
+    branch['required']=['move','decision_assessment','my_replies']
+    return request
+
+
+def validate_assessments(tree, board):
+    errors=[]
+    after=board.copy();after.push_uci(tree['move_now'])
+    for branch in tree['opponent_replies']:
+        label=branch['move']
+        if label not in {m.uci() for m in after.legal_moves}:continue
+        child=after.copy();child.push_uci(label)
+        legal=set() if child.is_game_over() else {m.uci() for m in child.legal_moves}
+        assessment=branch.get('decision_assessment',{})
+        candidates=assessment.get('candidates',[]);moves=[c['move'] for c in candidates]
+        if len(set(moves))!=len(moves) or set(moves)-legal:errors.append(label+': duplicate or illegal assessment candidate')
+        if not min(2,len(legal))<=len(moves)<=min(3,len(legal)):errors.append(label+': wrong number of compared candidates')
+        if not all(c.get('comparison','').strip() for c in candidates):errors.append(label+': missing comparison')
+        if not all(assessment.get(k,'').strip() for k in ['variation','probability_basis']):errors.append(label+': missing assessment text')
+        if branch['my_replies']:
+            maximum=max(e['probability'] for e in branch['my_replies'])
+            maximizers={e['move'] for e in branch['my_replies'] if e['probability']==maximum}
+            if len(maximizers-set(moves)) and len(maximizers & set(moves))<3:errors.append(label+': maximally probable actions absent from comparison')
+    return dict(valid=not errors,errors=errors,note='Checks structure and move consistency, not whether the written probability explanation is truthful or calibrated.')
+
+
 def normalize_weighted_tree(raw_tree, units=1000000):
     tree=dict(move_now=raw_tree['move_now'],opponent_replies=[]);audit=[]
     for branch in raw_tree['opponent_replies']:
@@ -377,9 +430,10 @@ async def run_openai(args):
     case=json.loads(Path(args.case_file).read_text()) if args.case_file else CASE
     board=root_board(case)
     save(out/'case.json',case)
-    direct=args.direct_probabilities
+    compared=getattr(args,'compare_candidates',False)
+    direct=args.direct_probabilities or compared
     normalization='none; raw decimal probabilities validated unchanged' if direct else 'programmatic exact integer probability units; not a claim about raw model sums'
-    request=(probability_tree_request if direct else weighted_request)(board,args.model,args.effort,args.max_output_tokens)
+    request=(comparison_tree_request if compared else probability_tree_request if direct else weighted_request)(board,args.model,args.effort,args.max_output_tokens)
     if getattr(args,'reasoning_summary',None):
         request['reasoning']['summary']=args.reasoning_summary
     save(out/'request.json',request)
@@ -415,6 +469,9 @@ async def run_openai(args):
         validation=validate_tree(tree,board,full=True);save(out/'validation.json',validation)
         status.update(move_now=tree['move_now'],tree_valid=validation['valid'] and raw.get('status')=='completed',
                       validation_errors=validation['errors'])
+        if compared:
+            assessment=validate_assessments(tree,board);save(out/'assessment_validation.json',assessment)
+            status['assessment_valid']=assessment['valid']
     except (ValueError,KeyError,TypeError) as exc:
         status['parse_or_normalization_error']=str(exc)
     save(out/'summary.json',status);print(json.dumps(status,indent=2),flush=True)
@@ -525,6 +582,7 @@ if __name__=='__main__':
     p.add_argument('--max-output-tokens',type=int,default=48000)
     p.add_argument('--sample-actions',type=int,default=0)
     p.add_argument('--direct-probabilities',action='store_true')
+    p.add_argument('--compare-candidates',action='store_true')
     p.add_argument('--reasoning-summary',choices=['auto','concise','detailed'])
     p.add_argument('--case-file');p.add_argument('--condition')
     p.add_argument('--key-file',default='~/.config/self-prediction-game/openai_api_key')

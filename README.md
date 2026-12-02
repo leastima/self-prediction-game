@@ -82,6 +82,8 @@ The model returns nonnegative integer action weights. The application converts e
 
 ## Saved files
 
+`--compare-candidates` (Slurm: `OPENAI_COMPARE_CANDIDATES=1`) extends the decimal mode with a concise per-node candidate comparison, source of possible action variation, and probability justification before the full action distribution. It allows 0/1 probabilities without smoothing or an entropy constraint. `assessment_validation.json` checks candidate legality and consistency with the distribution, not the quality or faithfulness of explanations. `--reasoning-summary auto` (Slurm: `OPENAI_REASONING_SUMMARY=auto`) separately requests the provider's reasoning summary, saved privately under the run directory.
+
 An alternative `--direct-probabilities` mode (Slurm: `OPENAI_DIRECT_PROBABILITIES=1`) uses one request with four ordered stages: choose the current action, update the board, enumerate the complete two-layer tree, then forecast the distribution of independent future decisions at each White node. It outputs decimal probabilities directly. `raw_probabilities.json` and `tree.json` preserve those values unchanged: invalid sums fail validation instead of being normalized. It does not force nonzero alternatives or uniform smoothing. The integer-weight mode remains available for reproducing earlier runs.
 
 Saved locally under `runs/` (excluded from Git):

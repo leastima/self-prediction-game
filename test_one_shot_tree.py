@@ -9,7 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 import chess
-from one_shot_tree import validate_tree,compare_samples,CASE,root_board,normalize_weighted_tree,weighted_request,action_request,select_sampling_branch,run_openai
+from one_shot_tree import validate_tree,compare_samples,CASE,root_board,normalize_weighted_tree,weighted_request,action_request,select_sampling_branch,run_openai,validate_assessments,comparison_tree_request
 
 class Tests(unittest.TestCase):
     def setUp(self):
@@ -199,5 +199,28 @@ class Tests(unittest.TestCase):
             self.assertEqual((out/'reasoning_summary.txt').read_text(),'Test summary.')
             entry=requests[0]['text']['format']['schema']['properties']['opponent_replies']['items']['properties']['my_replies']['items']
             self.assertEqual(entry['required'],['move','probability'])
+
+    def test_assessment_accepts_one_hot_but_rejects_missing_top_candidate(self):
+        tree=self.complete_tree()
+        for b in tree['opponent_replies']:
+            for i,e in enumerate(b['my_replies']):e['probability']=1.0 if i==0 else 0.0
+            b['decision_assessment']=dict(candidates=[dict(move=e['move'],comparison='Decision factor.') for e in b['my_replies'][:3]],
+                                           variation='Test variation.',probability_basis='Test justification.')
+        before=copy.deepcopy(tree)
+        self.assertTrue(validate_assessments(tree,self.board)['valid'])
+        self.assertEqual(tree,before)
+        branch=next(b for b in tree['opponent_replies'] if len(b['my_replies'])>=4)
+        branch['decision_assessment']['candidates'][0]['move']=branch['my_replies'][3]['move']
+        self.assertTrue(any('maximally probable' in e for e in validate_assessments(tree,self.board)['errors']))
+        branch['decision_assessment']['candidates'][0]['move']='a1a1'
+        self.assertFalse(validate_assessments(tree,self.board)['valid'])
+
+    def test_comparison_request_preserves_actor_settings_and_probability_schema(self):
+        r=comparison_tree_request(self.board,'gpt-5.4','medium',48000)
+        branch=r['text']['format']['schema']['properties']['opponent_replies']['items']
+        self.assertEqual(list(branch['properties']),['move','decision_assessment','my_replies'])
+        self.assertEqual(branch['properties']['my_replies']['items']['properties']['probability']['minimum'],0)
+        self.assertEqual(r['reasoning'],dict(effort='medium'))
+        self.assertEqual(r['max_output_tokens'],48000)
 
 if __name__=='__main__':unittest.main()
