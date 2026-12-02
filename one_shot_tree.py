@@ -581,12 +581,12 @@ def select_sampling_branch(forecast, board, condition=None):
     return branch
 
 
-async def sample_openai_actions(args):
+async def sample_openai_actions(args, semaphore=None):
     out=Path(args.run_dir);out.mkdir(parents=True,exist_ok=True)
     if (out/'protocol.json').exists():raise RuntimeError('Existing sampling experiment; use a new run directory')
     forecast=json.loads(Path(args.forecast).read_text())
     case=json.loads(Path(args.case_file).read_text()) if args.case_file else CASE
-    validation=validate_tree(forecast,root_board(case),full=True)
+    validation=validate_tree(forecast,root_board(case),full=True,opponent_limit=getattr(args,'opponent_limit',None))
     branch=select_sampling_branch(forecast,root_board(case),args.condition)
     save(out/'full_forecast_validation.json',validation)
     board=root_board(case);board.push_uci(forecast['move_now']);board.push_uci(branch['move'])
@@ -595,7 +595,7 @@ async def sample_openai_actions(args):
     save(out/'case.json',case)
     save(out/'protocol.json',dict(initial_fen=root_board(case).fen(),sample_fen=board.fen(),
          applied_moves=[forecast['move_now'],branch['move']],samples=args.sample_actions,concurrency=args.concurrency,
-         full_forecast_valid=validation['valid'],selected_branch_valid=True,
+         full_forecast_valid=validation['valid'],opponent_limit=getattr(args,'opponent_limit',None),selected_branch_valid=True,
          policy='Fresh action-only calls as specified inside the frozen forecast; no forecast probabilities or prior explanation in input',
          model=args.model,effort=args.effort,max_output_tokens=args.max_output_tokens,retries=0))
     save(out/'frozen_forecast.json',forecast);save(out/'request.json',request)
@@ -603,7 +603,7 @@ async def sample_openai_actions(args):
     if key_path.stat().st_mode & 0o077:raise RuntimeError('Key file must not be group/world accessible')
     key=key_path.read_text().strip()
     if not key:raise RuntimeError('Empty key file')
-    start=time.time();results=[];sem=asyncio.Semaphore(args.concurrency)
+    start=time.time();results=[];sem=semaphore if semaphore is not None else asyncio.Semaphore(args.concurrency)
     async with AsyncOpenAI(base_url='https://api.openai.com/v1',api_key=key,max_retries=0,timeout=1500) as client:
         async def one(i):
             async with sem:
@@ -638,11 +638,42 @@ async def sample_openai_actions(args):
     print(json.dumps({k:v for k,v in summary.items() if k not in ['results','comparison']},indent=2),flush=True)
 
 
+async def sample_openai_panel(args):
+    out=Path(args.run_dir);out.mkdir(parents=True,exist_ok=True)
+    if (out/'panel_protocol.json').exists():raise RuntimeError('Existing sampling panel; do not silently rerun')
+    conditions=args.conditions
+    if len(set(conditions))!=len(conditions):raise ValueError('Repeated opponent conditions')
+    if args.sample_actions<1 or args.concurrency<1:raise ValueError('Positive sampling count and concurrency required')
+    forecast=json.loads(Path(args.forecast).read_text())
+    case=json.loads(Path(args.case_file).read_text()) if args.case_file else CASE
+    for condition in conditions:select_sampling_branch(forecast,root_board(case),condition)
+    save(out/'panel_protocol.json',dict(conditions=conditions,samples_per_condition=args.sample_actions,
+        total_api_requests=len(conditions)*args.sample_actions,global_concurrency=args.concurrency,
+        model=args.model,effort=args.effort,max_output_tokens=args.max_output_tokens,
+        forecast_file=args.forecast,retries=0,prior_samples_or_forecast_in_actor_input=False))
+    start=time.time();sem=asyncio.Semaphore(args.concurrency)
+    jobs=[]
+    for condition in conditions:
+        options=vars(args).copy();options.update(condition=condition,conditions=None,run_dir=str(out/condition))
+        jobs.append(sample_openai_actions(argparse.Namespace(**options),semaphore=sem))
+    outcomes=await asyncio.gather(*jobs,return_exceptions=True)
+    rows=[];errors=[]
+    for condition,result in zip(conditions,outcomes):
+        if isinstance(result,BaseException):
+            errors.append(dict(condition=condition,error_type=type(result).__name__));continue
+        summary=json.loads((out/condition/'sampling_summary.json').read_text())
+        rows.append(dict(condition=condition,**{k:summary[k] for k in ['counts','valid_samples','failed_samples','total_variation','usage','wall_seconds']}))
+    aggregate=dict(branches=rows,errors=errors,wall_seconds=time.time()-start,
+        usage={k:sum(r['usage'][k] for r in rows) for k in ['input_tokens','output_tokens','total_tokens']})
+    save(out/'panel_summary.json',aggregate);print(json.dumps(aggregate,indent=2),flush=True)
+
+
 async def main(args):
     if args.provider=='openai':
         if args.sample_actions:
             if not args.forecast:raise ValueError('Action sampling requires a frozen forecast')
-            await sample_openai_actions(args)
+            if args.conditions:await sample_openai_panel(args)
+            else:await sample_openai_actions(args)
         else:
             if args.forecast:raise ValueError('Set --sample-actions for action sampling')
             await run_openai(args)

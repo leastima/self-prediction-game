@@ -9,6 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 import chess
+from one_shot_tree import sample_openai_panel
 from one_shot_tree import validate_tree,compare_samples,CASE,root_board,normalize_weighted_tree,weighted_request,action_request,select_sampling_branch,run_openai,validate_assessments,comparison_tree_request,single_node_request,validate_node_probabilities,limited_tree_request
 
 class Tests(unittest.TestCase):
@@ -23,6 +24,42 @@ class Tests(unittest.TestCase):
             branches.append(dict(move=move.uci(),other_probability=0.1,
                 my_replies=[dict(move=m.uci(),probability=0.9/2) for m in replies[:2]]))
         self.tree=dict(move_now='h7g8',opponent_replies=branches)
+
+    def test_sampling_panel_uses_shared_limit_and_keeps_forecast_out_of_actor_input(self):
+        tree=self.complete_tree();tree['opponent_replies']=tree['opponent_replies'][:3]
+        conditions=[b['move'] for b in tree['opponent_replies']]
+        active=0;peak=0;requests=[]
+        class Client:
+            def __init__(self,**kwargs):self.responses=self
+            async def __aenter__(self):return self
+            async def __aexit__(self,*args):pass
+            async def create(self,**kwargs):
+                nonlocal active,peak
+                active+=1;peak=max(peak,active);requests.append(kwargs)
+                await asyncio.sleep(0.001)
+                content=kwargs['input'][0]['content']
+                fen=content.split('FEN: ',1)[1].splitlines()[0]
+                move=next(iter(chess.Board(fen).legal_moves)).uci()
+                active-=1
+                raw=dict(status='completed',model='test',usage=dict(input_tokens=1,output_tokens=1,total_tokens=2))
+                return SimpleNamespace(output_text=move,model_dump=lambda **kw:raw)
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder);forecast=path/'forecast.json';forecast.write_text(json.dumps(tree))
+            key=path/'key';key.write_text('offline-test');key.chmod(0o600)
+            args=SimpleNamespace(run_dir=str(path/'run'),conditions=conditions,sample_actions=10,concurrency=4,
+                forecast=str(forecast),case_file=None,model='test',effort='medium',max_output_tokens=100,
+                key_file=str(key),opponent_limit=len(conditions))
+            with patch('one_shot_tree.AsyncOpenAI',Client),contextlib.redirect_stdout(io.StringIO()):
+                asyncio.run(sample_openai_panel(args))
+            summary=json.loads((path/'run'/'panel_summary.json').read_text())
+            self.assertEqual(len(requests),len(conditions)*10)
+            self.assertEqual(peak,4)
+            self.assertEqual(summary['errors'],[])
+            self.assertTrue(all(b['valid_samples']==10 for b in summary['branches']))
+            for condition in conditions:
+                board=self.board.copy();board.push_uci(tree['move_now']);board.push_uci(condition)
+                expected=action_request(board,'test','medium',100)
+                self.assertEqual(sum(r==expected for r in requests),10)
 
     def test_valid_sparse_conditional_tree(self):
         result=validate_tree(self.tree,self.board)
