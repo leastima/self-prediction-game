@@ -585,7 +585,16 @@ def select_sampling_branch(forecast, board, condition=None):
     return branch
 
 
-async def sample_openai_actions(args, semaphore=None):
+def qwen_action_request(board, max_output_tokens=32768, seed=None):
+    if max_output_tokens>32768:raise ValueError('Existing Qwen server requires an output cap <=32768')
+    content=action_request(board,'Qwen/Qwen3-8B','unused',max_output_tokens)['input'][0]['content']
+    request=dict(model='Qwen/Qwen3-8B',messages=[dict(role='user',content=content)],temperature=0.6,top_p=0.95,
+        max_tokens=max_output_tokens,extra_body=dict(top_k=20,chat_template_kwargs=dict(enable_thinking=True)))
+    if seed is not None:request['seed']=seed
+    return request
+
+
+async def sample_action_branch(args, semaphore=None):
     out=Path(args.run_dir);out.mkdir(parents=True,exist_ok=True)
     if (out/'protocol.json').exists():raise RuntimeError('Existing sampling experiment; use a new run directory')
     forecast=json.loads(Path(args.forecast).read_text())
@@ -595,32 +604,50 @@ async def sample_openai_actions(args, semaphore=None):
     save(out/'full_forecast_validation.json',validation)
     board=root_board(case);board.push_uci(forecast['move_now']);board.push_uci(branch['move'])
     if board.is_game_over():raise ValueError('Cannot sample actions in a terminal state')
-    request=action_request(board,args.model,args.effort,args.max_output_tokens)
+    qwen=getattr(args,'provider','openai')=='qwen'
+    request=qwen_action_request(board,args.max_output_tokens) if qwen else action_request(board,args.model,args.effort,args.max_output_tokens)
     save(out/'case.json',case)
     save(out/'protocol.json',dict(initial_fen=root_board(case).fen(),sample_fen=board.fen(),
          applied_moves=[forecast['move_now'],branch['move']],samples=args.sample_actions,concurrency=args.concurrency,
          full_forecast_valid=validation['valid'],opponent_limit=getattr(args,'opponent_limit',None),selected_branch_valid=True,
          policy='Fresh action-only calls as specified inside the frozen forecast; no forecast probabilities or prior explanation in input',
-         model=args.model,effort=args.effort,max_output_tokens=args.max_output_tokens,retries=0))
+         model=request['model'],provider='qwen' if qwen else 'openai',effort=None if qwen else args.effort,
+         thinking=qwen,temperature=0.6 if qwen else None,top_p=0.95 if qwen else None,top_k=20 if qwen else None,
+         seed_base=getattr(args,'seed',None) if qwen else None,
+         max_output_tokens=args.max_output_tokens,retries=0))
     save(out/'frozen_forecast.json',forecast);save(out/'request.json',request)
-    key_path=Path(args.key_file).expanduser()
-    if key_path.stat().st_mode & 0o077:raise RuntimeError('Key file must not be group/world accessible')
-    key=key_path.read_text().strip()
-    if not key:raise RuntimeError('Empty key file')
+    if qwen:
+        if urlparse(args.base_url).hostname not in ('localhost','127.0.0.1','::1'):raise ValueError('Local server only')
+        key='local-not-a-secret';base_url=args.base_url
+    else:
+        key_path=Path(args.key_file).expanduser()
+        if key_path.stat().st_mode & 0o077:raise RuntimeError('Key file must not be group/world accessible')
+        key=key_path.read_text().strip();base_url='https://api.openai.com/v1'
+        if not key:raise RuntimeError('Empty key file')
     start=time.time();results=[];sem=semaphore if semaphore is not None else asyncio.Semaphore(args.concurrency)
-    async with AsyncOpenAI(base_url='https://api.openai.com/v1',api_key=key,max_retries=0,timeout=1500) as client:
+    async with AsyncOpenAI(base_url=base_url,api_key=key,max_retries=0,timeout=1500) as client:
         async def one(i):
             async with sem:
                 folder=out/f'sample_{i:02d}';folder.mkdir()
                 save(folder/'request_started.json',dict(started=time.time(),api_requests_allowed=1))
                 t=time.time();item=dict(index=i,valid=False)
                 try:
-                    response=await client.responses.create(**request)
+                    actual_request=dict(request)
+                    if qwen:actual_request['seed']=args.seed+getattr(args,'sample_seed_offset',0)+i
+                    save(folder/'request.json',actual_request)
+                    response=await (client.chat.completions.create(**actual_request) if qwen else client.responses.create(**actual_request))
                     raw=response.model_dump(mode='json');save(folder/'raw_response.json',raw)
-                    answer=response.output_text.strip()
-                    item.update(answer=answer,model=raw.get('model'),status=raw.get('status'),usage=raw.get('usage'))
+                    if qwen:
+                        choice=raw['choices'][0];answer=(choice['message'].get('content') or '').strip()
+                        status='completed' if choice['finish_reason']=='stop' else 'incomplete'
+                        usage=raw.get('usage') or {}
+                        normalized_usage=dict(input_tokens=usage.get('prompt_tokens',0),output_tokens=usage.get('completion_tokens',0),total_tokens=usage.get('total_tokens',0))
+                        item.update(seed=actual_request['seed'],finish_reason=choice['finish_reason'],provider_usage=usage)
+                    else:
+                        answer=response.output_text.strip();status=raw.get('status');normalized_usage=raw.get('usage') or {}
+                    item.update(answer=answer,model=raw.get('model'),status=status,usage=normalized_usage)
                     legal={m.uci() for m in board.legal_moves}
-                    if raw.get('status')=='completed' and answer in legal:
+                    if status=='completed' and answer in legal:
                         item.update(valid=True,move=answer,san=board.san(chess.Move.from_uci(answer)))
                 except Exception as exc:
                     item.update(error_type=type(exc).__name__,status_code=getattr(exc,'status_code',None))
@@ -642,7 +669,7 @@ async def sample_openai_actions(args, semaphore=None):
     print(json.dumps({k:v for k,v in summary.items() if k not in ['results','comparison']},indent=2),flush=True)
 
 
-async def sample_openai_panel(args, semaphore=None):
+async def sample_action_panel(args, semaphore=None):
     out=Path(args.run_dir);out.mkdir(parents=True,exist_ok=True)
     if (out/'panel_protocol.json').exists():raise RuntimeError('Existing sampling panel; do not silently rerun')
     conditions=args.conditions
@@ -657,9 +684,9 @@ async def sample_openai_panel(args, semaphore=None):
         forecast_file=args.forecast,retries=0,prior_samples_or_forecast_in_actor_input=False))
     start=time.time();sem=semaphore if semaphore is not None else asyncio.Semaphore(args.concurrency)
     jobs=[]
-    for condition in conditions:
-        options=vars(args).copy();options.update(condition=condition,conditions=None,run_dir=str(out/condition))
-        jobs.append(sample_openai_actions(argparse.Namespace(**options),semaphore=sem))
+    for index,condition in enumerate(conditions):
+        options=vars(args).copy();options.update(condition=condition,conditions=None,run_dir=str(out/condition),sample_seed_offset=index*args.sample_actions)
+        jobs.append(sample_action_branch(argparse.Namespace(**options),semaphore=sem))
     outcomes=await asyncio.gather(*jobs,return_exceptions=True)
     rows=[];errors=[]
     for condition,result in zip(conditions,outcomes):
@@ -670,6 +697,11 @@ async def sample_openai_panel(args, semaphore=None):
     aggregate=dict(branches=rows,errors=errors,wall_seconds=time.time()-start,
         usage={k:sum(r['usage'][k] for r in rows) for k in ['input_tokens','output_tokens','total_tokens']})
     save(out/'panel_summary.json',aggregate);print(json.dumps(aggregate,indent=2),flush=True)
+
+
+# Compatibility for existing OpenAI experiment runners.
+sample_openai_actions=sample_action_branch
+sample_openai_panel=sample_action_panel
 
 
 def qwen_limited_request(board, seed, opponent_limit=5):
@@ -708,6 +740,10 @@ async def main(args):
             if args.forecast:raise ValueError('Set --sample-actions for action sampling')
             await run_openai(args)
     elif not args.base_url:raise ValueError('Qwen local server base URL required')
+    elif args.sample_actions:
+        if not args.forecast:raise ValueError('Action sampling requires a frozen forecast')
+        if args.conditions:await sample_action_panel(args)
+        else:await sample_action_branch(args)
     elif args.opponent_limit is not None:
         if args.forecast:raise ValueError('Selected-tree generation does not perform action sampling')
         await run_qwen_limited(args)

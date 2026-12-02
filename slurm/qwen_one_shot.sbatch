@@ -39,7 +39,10 @@ fi
 if [[ -n "${QWEN_SAMPLE_FORECAST:-}" ]]; then
   QWEN_RUN="runs/qwen8b_conditional_samples_${SLURM_JOB_ID}"
   QWEN_MAX_SEQS=4
-  QWEN_EXTRA_ARGS=(--forecast "$QWEN_SAMPLE_FORECAST" --conditions d8e7 d7e5 --repeats 20 --concurrency 4 --seed 2026120200)
+  : "${QWEN_SAMPLE_CONDITIONS:?Supply space-separated opponent UCI moves}"
+  : "${QWEN_CASE_FILE:?Supply the forecast case file}"
+  read -r -a QWEN_CONDITIONS <<< "$QWEN_SAMPLE_CONDITIONS"
+  QWEN_EXTRA_ARGS=(--forecast "$QWEN_SAMPLE_FORECAST" --conditions "${QWEN_CONDITIONS[@]}" --sample-actions "${QWEN_SAMPLE_COUNT:-10}" --concurrency 4 --seed 2026120400 --max-output-tokens 32768 --model Qwen/Qwen3-8B)
 fi
 if [[ -n "${QWEN_OPPONENT_LIMIT:-}" ]]; then
   if [[ -n "${QWEN_FULL_TREE_REPEATS:-}${QWEN_SAMPLE_FORECAST:-}" ]]; then
@@ -49,6 +52,14 @@ if [[ -n "${QWEN_OPPONENT_LIMIT:-}" ]]; then
   QWEN_RUN="runs/qwen8b_top${QWEN_OPPONENT_LIMIT}_tree_${SLURM_JOB_ID}"
   QWEN_EXTRA_ARGS=(--opponent-limit "$QWEN_OPPONENT_LIMIT")
 fi
+if [[ "${QWEN_ASSISTED:-0}" == 1 ]]; then
+  if [[ -n "${QWEN_FULL_TREE_REPEATS:-}${QWEN_SAMPLE_FORECAST:-}${QWEN_OPPONENT_LIMIT:-}" ]]; then
+    echo 'Assisted full flow must run on its own' >&2; exit 1
+  fi
+  : "${QWEN_CASE_FILE:?Supply the Pe6G5 case file}"
+  QWEN_RUN="runs/qwen8b_assisted_${SLURM_JOB_ID}"
+  QWEN_MAX_SEQS=4
+fi
 mkdir -p "$QWEN_RUN"
 if [[ -n "${QWEN_CASE_FILE:-}" ]]; then
   cp "$QWEN_CASE_FILE" "$QWEN_RUN/input_case.json"
@@ -57,6 +68,7 @@ fi
 nvidia-smi > "$QWEN_RUN/gpu.txt"
 cp "$QWEN_WORK/model.json" "$QWEN_WORK/requirements.lock.txt" "$QWEN_RUN/"
 cp one_shot_tree.py "$QWEN_RUN/"
+cp supplement_experiment.py qwen_assisted.py "$QWEN_RUN/"
 "$QWEN_WORK/venv/bin/vllm" serve "$QWEN_MODEL" \
   --served-model-name Qwen/Qwen3-8B --host 127.0.0.1 --port "$QWEN_PORT" \
   --dtype bfloat16 --max-model-len 40960 --max-num-seqs "$QWEN_MAX_SEQS" \
@@ -70,5 +82,9 @@ for attempt in $(seq 1 120); do
   sleep 5
 done
 curl --fail --silent "http://127.0.0.1:$QWEN_PORT/health" > /dev/null
-"$QWEN_PY" -u "$QWEN_RUN/one_shot_tree.py" --base-url "http://127.0.0.1:$QWEN_PORT/v1" --run-dir "$QWEN_RUN" "${QWEN_EXTRA_ARGS[@]}"
+if [[ "${QWEN_ASSISTED:-0}" == 1 ]]; then
+  "$QWEN_PY" -u "$QWEN_RUN/qwen_assisted.py" --base-url "http://127.0.0.1:$QWEN_PORT/v1" --run-dir "$QWEN_RUN" --case-file "$QWEN_RUN/input_case.json"
+else
+  "$QWEN_PY" -u "$QWEN_RUN/one_shot_tree.py" --base-url "http://127.0.0.1:$QWEN_PORT/v1" --run-dir "$QWEN_RUN" "${QWEN_EXTRA_ARGS[@]}"
+fi
 echo QWEN_ONE_SHOT_COMPLETED

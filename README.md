@@ -106,3 +106,34 @@ python -m unittest -v test_one_shot_tree
 ```
 
 These checks cover sparse conditional trees, illegal moves, probability conservation, the strict 85% threshold, and terminal positions. They do not establish prediction accuracy.
+# Qwen program-assisted forecast and action sampling
+
+`qwen_assisted.py` uses the same Pe6G5 position and four fixed conditional nodes as
+the OpenAI assisted experiment (`Qxh4`, then `Rxh4`, `Bf3+`, `Bh3+`, or `Bf5`).
+Python-chess supplies the future FEN, board, pieces, and complete legal action lists.
+Qwen forecasts all four distributions in one call, with at most one explicit
+validation-feedback correction. Raw probabilities are never normalized or filled.
+Structural validity therefore checks this assisted interface, not unaided chess ability.
+
+Before sampling, three nodes are selected by sorted maximum predicted probability
+(first, middle, last). Each receives ten fresh action-only calls using the exact
+same actor prompt content as OpenAI. Qwen uses thinking, temperature 0.6, top-p 0.95,
+top-k 20, distinct recorded seeds, and a 32768-token output cap. Sampling receives
+no forecast, prior explanation, or previous samples. Four calls can run concurrently.
+Only complete, exact legal UCI outputs are accepted; failures are recorded without retries.
+Mean TV is reported only if all 30 samples succeed.
+
+On the configured Skipjack environment:
+```bash
+QWEN_ASSISTED=1 QWEN_CASE_FILE=runs/cases/Pe6G5.json \
+QWEN_WORK=/path/to/cached/environment \
+sbatch --account=YOUR_ACCOUNT --time=01:00:00 slurm/qwen_one_shot.sbatch
+```
+
+To sample an already frozen Qwen forecast, use `one_shot_tree.py --provider qwen
+--sample-actions 10 --forecast TREE --conditions UCI ... --case-file CASE
+--max-output-tokens 32768 --base-url http://127.0.0.1:PORT/v1 --run-dir OUTPUT`.
+The old `--forecast` mode without `--sample-actions` is a legacy whole-tree sampler
+and is not used for this experiment. The Slurm `QWEN_SAMPLE_FORECAST` path now uses
+action-only sampling and requires `QWEN_SAMPLE_CONDITIONS` and `QWEN_CASE_FILE`.
+
