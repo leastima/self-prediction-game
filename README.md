@@ -30,6 +30,19 @@ solely to the thinking budget.
 
 Official mechanism: [vLLM reasoning budget documentation](https://docs.vllm.ai/en/v0.22.0/features/reasoning_outputs/#thinking-budget-control).
 
+Verified on Skipjack, 2026-12-02 (Qwen3-8B, vLLM 0.22.0, job 2461289):
+the 128/512/2048 action budgets produced exactly 128/512/2048 reasoning tokens,
+then 13/12/10 post-reasoning tokens and complete legal JSON actions. All finished
+with `stop`, not `length`. The 1024-budget tree request also completed (1024
+reasoning tokens, 1133 post-reasoning tokens); all 82 legal actions were returned,
+but its four probability sums failed validation. This verifies budget control and
+answer completion, not calibrated or normalized tree predictions.
+
+The earlier unconstrained-output check on 0.21.0 also respected the thinking
+boundary, but continued with thousands of analysis tokens in the answer field.
+Use the structured-final-output configuration for budget experiments and collect
+new reference samples under that same format/runtime.
+
 One user prompt and **one model request** to Qwen3-8B:
 
 1. Choose White's current move.
