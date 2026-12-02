@@ -172,7 +172,7 @@ def validate_tree(tree, board, full=False):
         children.append(dict(opponent_move=branch['move'],**check(branch['my_replies'],other,child,'White after '+branch['move'])))
     return dict(valid=not errors,move_now=now,move_now_san=board.san(chess.Move.from_uci(now)),
                 opponent=root_check,white_nodes=children,errors=errors,
-                note='Black moves are conditions, not probability-weighted branches. White coverage is model-estimated, not empirically measured. Raw branches and probabilities are not repaired or normalized.')
+                note='Black moves are conditions, not probability-weighted branches. White coverage is model-estimated, not empirically measured. This validator does not alter its input; see the run normalization metadata for any preprocessing.')
 
 
 def make_request(board, seed, full=False):
