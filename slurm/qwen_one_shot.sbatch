@@ -42,7 +42,7 @@ if [[ -n "${QWEN_SAMPLE_FORECAST:-}" ]]; then
   : "${QWEN_SAMPLE_CONDITIONS:?Supply space-separated opponent UCI moves}"
   : "${QWEN_CASE_FILE:?Supply the forecast case file}"
   read -r -a QWEN_CONDITIONS <<< "$QWEN_SAMPLE_CONDITIONS"
-  QWEN_EXTRA_ARGS=(--forecast "$QWEN_SAMPLE_FORECAST" --conditions "${QWEN_CONDITIONS[@]}" --sample-actions "${QWEN_SAMPLE_COUNT:-10}" --concurrency 4 --seed 2026120400 --max-output-tokens 32768 --model Qwen/Qwen3-8B)
+  QWEN_EXTRA_ARGS=(--forecast "$QWEN_SAMPLE_FORECAST" --conditions "${QWEN_CONDITIONS[@]}" --sample-actions "${QWEN_SAMPLE_COUNT:-10}" --concurrency 4 --seed "${QWEN_SAMPLE_SEED_BASE:-2026120400}" --max-output-tokens 32768 --model Qwen/Qwen3-8B)
 fi
 if [[ -n "${QWEN_OPPONENT_LIMIT:-}" ]]; then
   if [[ -n "${QWEN_FULL_TREE_REPEATS:-}${QWEN_SAMPLE_FORECAST:-}" ]]; then
