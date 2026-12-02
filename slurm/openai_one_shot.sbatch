@@ -17,9 +17,15 @@ OPENAI_RUN="runs/openai_full_tree_${SLURM_JOB_ID}"
 if [[ -n "${OPENAI_SAMPLE_FORECAST:-}" ]]; then
   OPENAI_RUN="runs/openai_action_samples_${SLURM_JOB_ID}"
 fi
+if [[ "${OPENAI_SINGLE_NODE:-0}" == "1" ]]; then
+  OPENAI_RUN="runs/openai_single_node_${SLURM_JOB_ID}"
+fi
 mkdir -p "$OPENAI_RUN"
 cp one_shot_tree.py "$OPENAI_RUN/"
 extra_args=()
+if [[ "${OPENAI_SINGLE_NODE:-0}" == "1" ]]; then
+  extra_args+=(--single-node --fixed-current-move "${OPENAI_FIXED_CURRENT_MOVE:?Specify fixed current move}")
+fi
 if [[ "${OPENAI_COMPARE_CANDIDATES:-0}" == "1" ]]; then
   extra_args+=(--compare-candidates)
 fi

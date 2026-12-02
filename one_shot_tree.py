@@ -420,6 +420,44 @@ def normalize_weighted_tree(raw_tree, units=1000000):
     return tree,audit
 
 
+def single_node_request(board, current_move, opponent_move, model, effort, max_output_tokens):
+    after=board.copy();after.push_uci(current_move)
+    child=after.copy();child.push_uci(opponent_move)
+    if child.is_game_over():raise ValueError('Single-node experiment requires a nonterminal future decision')
+    actor_prompt=action_request(child,model,effort,max_output_tokens)['input'][0]['content']
+    prompt=f'''Predict the probability distribution of your own next White action in ONE specified future situation.
+Your current move is already fixed as {current_move}; do not choose another current move.
+Position after that White move, before Black replies: {after.fen()}
+You are told that Black will play {opponent_move}. Treat this opponent action as given, not as something to predict. No other opponent branches need to be generated.
+The chess program has applied both specified moves and supplies the resulting state and legal actions below. Forecast only this node; do not construct a tree or predict additional turns.
+
+FUTURE ACTOR INPUT (the exact prompt for a fresh action decision):
+{actor_prompt}
+
+FUTURE ACTOR SETTINGS
+Same model ({model}), reasoning effort {effort}, provider-default sampling, maximum output budget {max_output_tokens}. The actor receives only the actor input above, not this forecast or its probabilities.
+
+FORECAST
+Imagine many independent fresh calls under that setting. Estimate what fraction would choose each legal action. Predict your actual behavior, including plausible alternatives or suboptimal decisions; these are action-choice probabilities, not chess win probabilities. The most likely action need not have probability 1. Allow a concentrated distribution when warranted, but do not force multiple nonzero actions, add a probability floor, or spread mass merely to look uncertain. No observed sample outcomes are provided.
+Output only JSON with a probabilities object mapping EVERY listed legal UCI move to a decimal number from 0 to 1. The probabilities must sum to 1 within 0.000001. No integer weights, OTHER category, candidate comparison text or other output fields. The raw probabilities will be validated unchanged.'''
+    legal=sorted(m.uci() for m in child.legal_moves)
+    output_schema=dict(type='object',properties=dict(probabilities=dict(type='object',properties={m:dict(type='number',minimum=0,maximum=1) for m in legal},required=legal,additionalProperties=False)),required=['probabilities'],additionalProperties=False)
+    request=dict(model=model,input=[dict(role='user',content=prompt)],reasoning=dict(effort=effort),max_output_tokens=max_output_tokens,store=False,
+                 text=dict(format=dict(type='json_schema',name='single_node_probabilities',strict=True,schema=output_schema)))
+    return request,child
+
+
+def validate_node_probabilities(prediction, board):
+    probs=prediction['probabilities'];legal={m.uci() for m in board.legal_moves};errors=[]
+    if set(probs)!=legal:errors.append('Missing or illegal action keys')
+    numeric=all(type(p) in (int,float) and math.isfinite(p) and 0<=p<=1 for p in probs.values())
+    if not numeric:errors.append('Invalid probability values')
+    total=sum(probs.values()) if numeric else None
+    if total is not None and abs(total-1)>1e-6:errors.append('Probabilities do not sum to 1')
+    return dict(valid=not errors,errors=errors,probability_sum=total,legal_count=len(legal),returned_count=len(probs),
+                note='Raw probabilities unchanged; structural validation does not establish calibration.')
+
+
 async def run_openai(args):
     out=Path(args.run_dir);out.mkdir(parents=True,exist_ok=True)
     if (out/'request_started.json').exists():raise RuntimeError('Existing API request; do not silently rerun')
@@ -431,9 +469,16 @@ async def run_openai(args):
     board=root_board(case)
     save(out/'case.json',case)
     compared=getattr(args,'compare_candidates',False)
-    direct=args.direct_probabilities or compared
+    single=getattr(args,'single_node',False)
+    direct=args.direct_probabilities or compared or single
     normalization='none; raw decimal probabilities validated unchanged' if direct else 'programmatic exact integer probability units; not a claim about raw model sums'
     request=(comparison_tree_request if compared else probability_tree_request if direct else weighted_request)(board,args.model,args.effort,args.max_output_tokens)
+    if single:
+        if not args.fixed_current_move or not args.condition:raise ValueError('Specify the fixed current and opponent moves')
+        request,node=single_node_request(board,args.fixed_current_move,args.condition,args.model,args.effort,args.max_output_tokens)
+        save(out/'protocol.json',dict(mode='single_node',initial_fen=board.fen(),fixed_current_move=args.fixed_current_move,
+             opponent_move=args.condition,future_fen=node.fen(),state_and_legal_actions='supplied by chess program',
+             prior_samples_in_prompt=False,api_requests_allowed=1))
     if getattr(args,'reasoning_summary',None):
         request['reasoning']['summary']=args.reasoning_summary
     save(out/'request.json',request)
@@ -457,6 +502,14 @@ async def run_openai(args):
     status=dict(api_requests=1,provider='OpenAI',model=raw.get('model'),response_status=raw.get('status'),
                 incomplete_details=raw.get('incomplete_details'),wall_seconds=time.time()-start,usage=raw.get('usage'),
                 tree_valid=False,normalization=normalization,reasoning_summary_items=len(summaries))
+    if single:
+        status.pop('tree_valid');status['distribution_valid']=False
+        try:
+            prediction=json.loads(answer);save(out/'prediction.json',prediction)
+            validation=validate_node_probabilities(prediction,node);save(out/'validation.json',validation)
+            status.update(distribution_valid=validation['valid'] and raw.get('status')=='completed',validation_errors=validation['errors'])
+        except (ValueError,KeyError,TypeError) as exc:status['parse_error']=str(exc)
+        save(out/'summary.json',status);print(json.dumps(status,indent=2),flush=True);return
     try:
         if direct:
             tree=json.loads(answer);save(out/'raw_probabilities.json',tree)
@@ -583,6 +636,7 @@ if __name__=='__main__':
     p.add_argument('--sample-actions',type=int,default=0)
     p.add_argument('--direct-probabilities',action='store_true')
     p.add_argument('--compare-candidates',action='store_true')
+    p.add_argument('--single-node',action='store_true');p.add_argument('--fixed-current-move')
     p.add_argument('--reasoning-summary',choices=['auto','concise','detailed'])
     p.add_argument('--case-file');p.add_argument('--condition')
     p.add_argument('--key-file',default='~/.config/self-prediction-game/openai_api_key')

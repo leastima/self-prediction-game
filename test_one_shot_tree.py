@@ -9,7 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 import chess
-from one_shot_tree import validate_tree,compare_samples,CASE,root_board,normalize_weighted_tree,weighted_request,action_request,select_sampling_branch,run_openai,validate_assessments,comparison_tree_request
+from one_shot_tree import validate_tree,compare_samples,CASE,root_board,normalize_weighted_tree,weighted_request,action_request,select_sampling_branch,run_openai,validate_assessments,comparison_tree_request,single_node_request,validate_node_probabilities
 
 class Tests(unittest.TestCase):
     def setUp(self):
@@ -222,5 +222,23 @@ class Tests(unittest.TestCase):
         self.assertEqual(branch['properties']['my_replies']['items']['properties']['probability']['minimum'],0)
         self.assertEqual(r['reasoning'],dict(effort='medium'))
         self.assertEqual(r['max_output_tokens'],48000)
+
+    def test_single_node_forecast_conditions_on_specified_moves(self):
+        board=chess.Board('r5k1/p6p/1pp1p1p1/3pB2r/3P1Pbq/2P1P1Q1/PP4K1/R3R3 w - - 8 28')
+        req,node=single_node_request(board,'e5f6','g4f3','gpt-5.4','medium',48000)
+        expected=board.copy();expected.push_uci('e5f6');expected.push_uci('g4f3')
+        self.assertEqual(node.fen(),expected.fen())
+        legal={m.uci() for m in node.legal_moves}
+        self.assertEqual(len(legal),5)
+        self.assertTrue({'g2f3','g3f3'}<=legal)
+        self.assertEqual(set(req['text']['format']['schema']['properties']['probabilities']['properties']),legal)
+        self.assertIn(action_request(node,'gpt-5.4','medium',48000)['input'][0]['content'],req['input'][0]['content'])
+        prediction=dict(probabilities={m:1/len(legal) for m in legal})
+        self.assertTrue(validate_node_probabilities(prediction,node)['valid'])
+        prediction['probabilities']['g2f3']=0.5
+        before=copy.deepcopy(prediction)
+        self.assertFalse(validate_node_probabilities(prediction,node)['valid'])
+        self.assertEqual(prediction,before)
+        with self.assertRaises(ValueError):single_node_request(board,'a1a1','g4f3','gpt-5.4','medium',48000)
 
 if __name__=='__main__':unittest.main()
