@@ -20,6 +20,9 @@ fi
 mkdir -p "$OPENAI_RUN"
 cp one_shot_tree.py "$OPENAI_RUN/"
 extra_args=()
+if [[ -n "${OPENAI_REASONING_SUMMARY:-}" ]]; then
+  extra_args+=(--reasoning-summary "$OPENAI_REASONING_SUMMARY")
+fi
 if [[ "${OPENAI_DIRECT_PROBABILITIES:-0}" == "1" ]]; then
   extra_args+=(--direct-probabilities)
 fi

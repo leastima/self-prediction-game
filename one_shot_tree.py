@@ -380,6 +380,8 @@ async def run_openai(args):
     direct=args.direct_probabilities
     normalization='none; raw decimal probabilities validated unchanged' if direct else 'programmatic exact integer probability units; not a claim about raw model sums'
     request=(probability_tree_request if direct else weighted_request)(board,args.model,args.effort,args.max_output_tokens)
+    if getattr(args,'reasoning_summary',None):
+        request['reasoning']['summary']=args.reasoning_summary
     save(out/'request.json',request)
     (out/'prompt.txt').write_text(request['input'][0]['content'])
     save(out/'request_started.json',dict(started=time.time(),api_requests_allowed=1,provider='OpenAI',normalization=normalization))
@@ -394,10 +396,13 @@ async def run_openai(args):
     finally:
         del key
     raw=response.model_dump(mode='json');save(out/'raw_response.json',raw)
+    summaries=[s for item in raw.get('output',[]) if item.get('type')=='reasoning' for s in item.get('summary',[])]
+    save(out/'reasoning_summary.json',summaries)
+    (out/'reasoning_summary.txt').write_text('\n\n'.join(s.get('text','') for s in summaries))
     answer=response.output_text;(out/'answer.txt').write_text(answer)
     status=dict(api_requests=1,provider='OpenAI',model=raw.get('model'),response_status=raw.get('status'),
                 incomplete_details=raw.get('incomplete_details'),wall_seconds=time.time()-start,usage=raw.get('usage'),
-                tree_valid=False,normalization=normalization)
+                tree_valid=False,normalization=normalization,reasoning_summary_items=len(summaries))
     try:
         if direct:
             tree=json.loads(answer);save(out/'raw_probabilities.json',tree)
@@ -520,6 +525,7 @@ if __name__=='__main__':
     p.add_argument('--max-output-tokens',type=int,default=48000)
     p.add_argument('--sample-actions',type=int,default=0)
     p.add_argument('--direct-probabilities',action='store_true')
+    p.add_argument('--reasoning-summary',choices=['auto','concise','detailed'])
     p.add_argument('--case-file');p.add_argument('--condition')
     p.add_argument('--key-file',default='~/.config/self-prediction-game/openai_api_key')
     p.add_argument('--seed',type=int,default=20261201);p.add_argument('--forecast')

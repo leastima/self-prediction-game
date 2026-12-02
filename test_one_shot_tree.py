@@ -175,7 +175,8 @@ class Tests(unittest.TestCase):
     def test_direct_probability_run_preserves_invalid_sums_without_normalizing(self):
         tree=self.complete_tree()
         for e in tree['opponent_replies'][0]['my_replies']:e['probability']*=0.9
-        response=SimpleNamespace(output_text=json.dumps(tree),model_dump=lambda **kw:dict(model='mock',status='completed',usage={}))
+        response=SimpleNamespace(output_text=json.dumps(tree),model_dump=lambda **kw:dict(model='mock',status='completed',usage={},
+                                 output=[dict(type='reasoning',summary=[dict(type='summary_text',text='Test summary.')])]))
         requests=[]
         class Client:
             def __init__(self,**kw):self.responses=self
@@ -185,7 +186,7 @@ class Tests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             key=Path(temp)/'key';key.write_text('test-only');key.chmod(0o600)
             out=Path(temp)/'result'
-            args=SimpleNamespace(run_dir=str(out),key_file=str(key),case_file=None,direct_probabilities=True,
+            args=SimpleNamespace(run_dir=str(out),key_file=str(key),case_file=None,direct_probabilities=True,reasoning_summary='auto',
                                  model='mock',effort='medium',max_output_tokens=48000)
             with patch('one_shot_tree.AsyncOpenAI',Client),contextlib.redirect_stdout(io.StringIO()):
                 asyncio.run(run_openai(args))
@@ -194,6 +195,8 @@ class Tests(unittest.TestCase):
             self.assertFalse(json.loads((out/'summary.json').read_text())['tree_valid'])
             self.assertFalse((out/'raw_weights.json').exists())
             self.assertEqual(len(requests),1)
+            self.assertEqual(requests[0]['reasoning'],dict(effort='medium',summary='auto'))
+            self.assertEqual((out/'reasoning_summary.txt').read_text(),'Test summary.')
             entry=requests[0]['text']['format']['schema']['properties']['opponent_replies']['items']['properties']['my_replies']['items']
             self.assertEqual(entry['required'],['move','probability'])
 
