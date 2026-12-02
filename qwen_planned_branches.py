@@ -21,11 +21,15 @@ def plan_request(root):
         after = root.copy(); after.push(move)
         transitions[move.uci()] = dict(san=root.san(move), resulting_fen=after.fen(),
             opponent_legal_moves=sorted(m.uci() for m in after.legal_moves))
-    reply_union = sorted({m for row in transitions.values() for m in row['opponent_legal_moves']})
-    schema = dict(type='object', properties=dict(
-        move_now=dict(type='string', enum=list(transitions)),
-        opponent_replies=dict(type='array', items=dict(type='string', enum=reply_union), minItems=5, maxItems=5)),
+    # The reply enum must depend on the chosen current move. A union of replies
+    # across all transitions admits moves by pieces captured in the chosen branch.
+    schema = dict(type='object', anyOf=[dict(type='object', properties=dict(
+        move_now=dict(type='string', enum=[move]),
+        opponent_replies=dict(type='array', items=dict(type='string', enum=row['opponent_legal_moves']), minItems=5, maxItems=5)),
         required=['move_now', 'opponent_replies'], additionalProperties=False)
+        for move,row in transitions.items() if len(row['opponent_legal_moves']) >= 5])
+    if len(schema['anyOf']) != len(transitions):
+        raise ValueError('This position has current moves with fewer than five replies; inspect before restricting initial choices')
     prompt = actor_state(root) + '''
 
 For THIS call, return the JSON specified below instead of a bare UCI move.
@@ -127,7 +131,8 @@ async def main(args):
     save(out/'experiment_protocol.json',dict(mode='choose-action-and-five-opponent-replies-then-forecast',
         initial_budget=ACTOR_BUDGET, forecast_budget=ACTOR_BUDGET, max_requests=2,
         sampling_enabled=False, retries=0, repair_calls=0, normalization=False,
-        initial_context='Engine transition table for all legal current actions; no outcome labels or future samples.'))
+        initial_context='Engine transition table for all legal current actions; no outcome labels or future samples.',
+        initial_schema='Conditional anyOf: each current action permits only its own legal opponent replies.'))
     tokenizer = AutoTokenizer.from_pretrained(args.model_path,local_files_only=True)
     async with AsyncOpenAI(base_url=args.base_url,api_key='local-not-a-secret',max_retries=0,timeout=1500) as client:
         await run(client,root_board(case),out,tokenizer)

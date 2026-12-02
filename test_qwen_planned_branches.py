@@ -27,7 +27,15 @@ class PlannedBranchesTests(unittest.TestCase):
         request=plan_request(self.root)
         self.assertEqual(request['extra_body']['thinking_token_budget'],2048)
         self.assertIn('ENGINE-VERIFIED TRANSITIONS',request['messages'][0]['content'])
-        self.assertEqual(set(request['response_format']['json_schema']['schema']['required']),{'move_now','opponent_replies'})
+        alternatives=request['response_format']['json_schema']['schema']['anyOf']
+        self.assertEqual(len(alternatives),self.root.legal_moves.count())
+        for alt in alternatives:
+            self.assertEqual(set(alt['required']),{'move_now','opponent_replies'})
+            move=alt['properties']['move_now']['enum'][0]
+            after=self.root.copy();after.push_uci(move)
+            replies=alt['properties']['opponent_replies']['items']['enum']
+            self.assertEqual(set(replies),{m.uci() for m in after.legal_moves})
+            if move=='g3h4':self.assertNotIn('h4h3',replies)
 
     def test_two_calls_only_even_when_forecast_is_valid(self):
         calls=[]
