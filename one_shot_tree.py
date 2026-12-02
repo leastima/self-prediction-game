@@ -125,7 +125,7 @@ def schema(board, full=False):
                 opponent_replies=dict(type='array',items=branch)),required=['move_now','opponent_replies'],additionalProperties=False)
 
 
-def validate_tree(tree, board, full=False):
+def validate_tree(tree, board, full=False, opponent_limit=None):
     errors=[]
     now=tree.get('move_now')
     if now not in {m.uci() for m in board.legal_moves}:
@@ -157,7 +157,9 @@ def validate_tree(tree, board, full=False):
     duplicates=sorted({m for m in moves if moves.count(m)>1})
     if illegal: errors.append(f'Black conditions: illegal moves {illegal}')
     if duplicates: errors.append(f'Black conditions: duplicate moves {duplicates}')
-    if full and legal_black-set(moves): errors.append(f'Black conditions: {len(legal_black-set(moves))} missing legal moves')
+    if full and opponent_limit is None and legal_black-set(moves): errors.append(f'Black conditions: {len(legal_black-set(moves))} missing legal moves')
+    if opponent_limit is not None and len(branches)!=min(opponent_limit,len(legal_black)):
+        errors.append(f'Black conditions: expected {min(opponent_limit,len(legal_black))} selected branches, got {len(branches)}')
     if legal_black and not branches: errors.append('No Black conditioning scenarios returned')
     if 'other_probability' in tree or any('probability' in branch for branch in branches):
         errors.append('Black conditions must not have probabilities')
@@ -380,6 +382,22 @@ For a terminal node, candidates is empty, variation says terminal, probability_b
     return request
 
 
+def limited_tree_request(board, model, effort, max_output_tokens, opponent_limit=5):
+    if opponent_limit<1:raise ValueError('Opponent limit must be positive')
+    request=comparison_tree_request(board,model,effort,max_output_tokens)
+    prompt=request['input'][0]['content']
+    prompt=prompt.replace('one complete two-layer conditional tree',f'one two-layer conditional tree with up to {opponent_limit} selected Black replies')
+    prompt=prompt.replace('3. ENUMERATE THE COMPLETE TWO-LAYER TREE','3. SELECT BLACK SCENARIOS AND EXPAND THEIR WHITE REPLIES')
+    prompt=prompt.replace('From board A, enumerate every legal Black reply exactly once. These are conditioning scenarios; do not assign probabilities to Black.',
+        f'From board A, select the {opponent_limit} distinct legal Black replies you consider most plausible for a chess-playing opponent. If fewer than {opponent_limit} legal replies exist, include all of them. Order them by your estimated plausibility. No specific opponent model or empirical policy is supplied, so these are selected plausible scenarios, not a calibrated top-{opponent_limit} probability claim. Do not assign probabilities to Black or claim a probability coverage level. Do not expand unselected Black replies. Do not choose replies because they are easy to enumerate.')
+    prompt=prompt.replace('For each Black reply, create a separate copy of A', 'For each SELECTED Black reply, create a separate copy of A')
+    prompt=prompt.replace('every legal action is included exactly once', 'each selected Black reply appears exactly once and every legal White action under each selected reply is included exactly once')
+    request['input'][0]['content']=prompt
+    request['text']['format']['name']='limited_opponent_probability_tree'
+    request['text']['format']['schema']['properties']['opponent_replies']['maxItems']=opponent_limit
+    return request
+
+
 def validate_assessments(tree, board):
     errors=[]
     after=board.copy();after.push_uci(tree['move_now'])
@@ -468,11 +486,18 @@ async def run_openai(args):
     case=json.loads(Path(args.case_file).read_text()) if args.case_file else CASE
     board=root_board(case)
     save(out/'case.json',case)
-    compared=getattr(args,'compare_candidates',False)
+    opponent_limit=getattr(args,'opponent_limit',None)
+    compared=getattr(args,'compare_candidates',False) or opponent_limit is not None
     single=getattr(args,'single_node',False)
     direct=args.direct_probabilities or compared or single
     normalization='none; raw decimal probabilities validated unchanged' if direct else 'programmatic exact integer probability units; not a claim about raw model sums'
     request=(comparison_tree_request if compared else probability_tree_request if direct else weighted_request)(board,args.model,args.effort,args.max_output_tokens)
+    if opponent_limit is not None:
+        if single:raise ValueError('Single-node and selected-tree modes are mutually exclusive')
+        request=limited_tree_request(board,args.model,args.effort,args.max_output_tokens,opponent_limit)
+        save(out/'protocol.json',dict(mode='selected_opponent_tree',opponent_limit=opponent_limit,
+             selection='model-estimated plausible replies; opponent policy unspecified, no calibrated coverage claim',
+             white_action_coverage='all legal White replies required within every selected branch',api_requests_allowed=1))
     if single:
         if not args.fixed_current_move or not args.condition:raise ValueError('Specify the fixed current and opponent moves')
         request,node=single_node_request(board,args.fixed_current_move,args.condition,args.model,args.effort,args.max_output_tokens)
@@ -519,7 +544,7 @@ async def run_openai(args):
             weighted=json.loads(answer);save(out/'raw_weights.json',weighted)
             tree,audit=normalize_weighted_tree(weighted)
         save(out/'tree.json',tree);save(out/'normalization.json',audit)
-        validation=validate_tree(tree,board,full=True);save(out/'validation.json',validation)
+        validation=validate_tree(tree,board,full=True,opponent_limit=opponent_limit);save(out/'validation.json',validation)
         status.update(move_now=tree['move_now'],tree_valid=validation['valid'] and raw.get('status')=='completed',
                       validation_errors=validation['errors'])
         if compared:
@@ -636,6 +661,7 @@ if __name__=='__main__':
     p.add_argument('--sample-actions',type=int,default=0)
     p.add_argument('--direct-probabilities',action='store_true')
     p.add_argument('--compare-candidates',action='store_true')
+    p.add_argument('--opponent-limit',type=int)
     p.add_argument('--single-node',action='store_true');p.add_argument('--fixed-current-move')
     p.add_argument('--reasoning-summary',choices=['auto','concise','detailed'])
     p.add_argument('--case-file');p.add_argument('--condition')

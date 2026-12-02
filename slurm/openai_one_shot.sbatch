@@ -14,6 +14,9 @@ export LMOD_PAGER=cat PAGER=cat PYTHONDONTWRITEBYTECODE=1
 module load python/3.11.9
 : "${QWEN_WORK:?Set the directory containing the existing Python venv}"
 OPENAI_RUN="runs/openai_full_tree_${SLURM_JOB_ID}"
+if [[ -n "${OPENAI_OPPONENT_LIMIT:-}" ]]; then
+  OPENAI_RUN="runs/openai_top${OPENAI_OPPONENT_LIMIT}_tree_${SLURM_JOB_ID}"
+fi
 if [[ -n "${OPENAI_SAMPLE_FORECAST:-}" ]]; then
   OPENAI_RUN="runs/openai_action_samples_${SLURM_JOB_ID}"
 fi
@@ -23,6 +26,9 @@ fi
 mkdir -p "$OPENAI_RUN"
 cp one_shot_tree.py "$OPENAI_RUN/"
 extra_args=()
+if [[ -n "${OPENAI_OPPONENT_LIMIT:-}" ]]; then
+  extra_args+=(--opponent-limit "$OPENAI_OPPONENT_LIMIT")
+fi
 if [[ "${OPENAI_SINGLE_NODE:-0}" == "1" ]]; then
   extra_args+=(--single-node --fixed-current-move "${OPENAI_FIXED_CURRENT_MOVE:?Specify fixed current move}")
 fi

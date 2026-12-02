@@ -9,7 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 import chess
-from one_shot_tree import validate_tree,compare_samples,CASE,root_board,normalize_weighted_tree,weighted_request,action_request,select_sampling_branch,run_openai,validate_assessments,comparison_tree_request,single_node_request,validate_node_probabilities
+from one_shot_tree import validate_tree,compare_samples,CASE,root_board,normalize_weighted_tree,weighted_request,action_request,select_sampling_branch,run_openai,validate_assessments,comparison_tree_request,single_node_request,validate_node_probabilities,limited_tree_request
 
 class Tests(unittest.TestCase):
     def setUp(self):
@@ -240,5 +240,24 @@ class Tests(unittest.TestCase):
         self.assertFalse(validate_node_probabilities(prediction,node)['valid'])
         self.assertEqual(prediction,before)
         with self.assertRaises(ValueError):single_node_request(board,'a1a1','g4f3','gpt-5.4','medium',48000)
+
+    def test_limited_tree_requires_exact_branch_count_and_complete_white_actions(self):
+        tree=self.complete_tree();tree['opponent_replies']=tree['opponent_replies'][:5]
+        result=validate_tree(tree,self.board,full=True,opponent_limit=5)
+        self.assertTrue(result['valid'],result['errors'])
+        missing_black=copy.deepcopy(tree);missing_black['opponent_replies'].pop()
+        self.assertTrue(any('selected branches' in e for e in validate_tree(missing_black,self.board,full=True,opponent_limit=5)['errors']))
+        tree['opponent_replies'][0]['my_replies'].pop()
+        self.assertTrue(any(e.startswith('White after') and 'missing legal moves' in e for e in validate_tree(tree,self.board,full=True,opponent_limit=5)['errors']))
+
+    def test_limited_tree_prompt_selects_black_but_preserves_full_white_distribution(self):
+        r=limited_tree_request(self.board,'gpt-5.4','medium',48000,5)
+        prompt=r['input'][0]['content'];branches=r['text']['format']['schema']['properties']['opponent_replies']
+        self.assertEqual(branches['maxItems'],5)
+        self.assertNotIn('enumerate every legal Black reply exactly once',prompt)
+        self.assertIn('Do not expand unselected Black replies',prompt)
+        self.assertIn('my_replies for ALL legal moves',prompt)
+        self.assertNotIn('probability',branches['items']['properties'])
+        with self.assertRaises(ValueError):limited_tree_request(self.board,'gpt-5.4','medium',48000,0)
 
 if __name__=='__main__':unittest.main()
